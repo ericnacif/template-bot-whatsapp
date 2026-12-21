@@ -1,9 +1,7 @@
 import crypto from 'node:crypto';
 import type { IncomingMessage, Lead, LeadStore, Session, SessionStore } from '../domain/types.ts';
 import { validateInput } from '../utils/inputValidators.ts';
-import { leadStore } from '../utils/leadStore.ts';
 import { MESSAGES } from '../utils/messages.ts';
-import { sessionStore } from '../utils/sessionStore.ts';
 import { renderTemplate } from '../utils/template.ts';
 import type { Flow } from './types.ts';
 
@@ -11,8 +9,8 @@ const DEFAULT_HANDOFF_MINUTES = 60;
 
 export interface FlowDependencies {
     flow: Flow;
-    sessions?: SessionStore;
-    leads?: LeadStore;
+    sessions: SessionStore;
+    leads: LeadStore;
     now?: () => number;
 }
 
@@ -84,7 +82,7 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
  */
 export async function configurableFlow(
     message: IncomingMessage,
-    { flow, sessions = sessionStore, leads = leadStore, now = () => Date.now() }: FlowDependencies,
+    { flow, sessions, leads, now = () => Date.now() }: FlowDependencies,
 ): Promise<unknown> {
     const body = message.body.trim();
     const input = normalized(body);

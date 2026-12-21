@@ -122,7 +122,7 @@ Regras gerais:
 > - O job docker da CI sobe a imagem e confere `/health`. Imagem de runtime sem `src/`, testes nem dependências de desenvolvimento.
 > - O topic `typescript` do repositório é adicionado pelo dono no GitHub (About), porque o acesso automatizado não altera as configurações do repositório.
 
-### 4. Porta de mensageria e `index` testável — 1,5 h
+### 4. Porta de mensageria e `index` testável — 1,5 h ✅
 
 - Interface `MessagingProvider` com `onMessage`, `start` e `stop`; o whatsapp-web.js vira um adaptador.
 - `createBot(provider, deps)` reúne a cadeia filtro → rate limit → fila → router → resposta de erro.
@@ -131,9 +131,11 @@ Regras gerais:
 
 **Pronto quando:**
 
-- [ ] testes do `createBot` com um provider falso cobrem rate limit, ordem das mensagens do mesmo contato e erro no handler gerando a resposta de falha;
-- [ ] `index.ts` tem menos de 40 linhas;
-- [ ] a cobertura medida inclui o `createBot`.
+- [x] testes do `createBot` com um provider falso cobrem rate limit, ordem das mensagens do mesmo contato e erro no handler gerando a resposta de falha;
+- [x] `index.ts` tem menos de 40 linhas;
+- [x] a cobertura medida inclui o `createBot`.
+
+> Concluído em 21/12/2026. `index.ts` ficou com 27 linhas. O adaptador do whatsapp-web.js recebe o cliente por injeção, então a reconexão com backoff também ganhou testes com timers falsos. O simulador usa `createRouter` com sessões em memória. O `/ready` passou a informar o provider. 82 testes; cobertura de linhas em 94,6%.
 
 ### 5. Adaptador para a WhatsApp Cloud API, com teste real — 3,5 h
 

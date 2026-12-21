@@ -5,6 +5,8 @@ import { logError, logInfo } from '../middlewares/logger.ts';
 
 export interface HealthStatus {
     ready: boolean;
+    /** Canal de mensagens em uso (ex.: `wwebjs`, `cloud`). */
+    provider?: string;
     queueSize?: number;
 }
 
@@ -28,6 +30,7 @@ export function startHealthServer({
             const status = getStatus();
             sendJson(response, status.ready ? 200 : 503, {
                 status: status.ready ? 'ready' : 'not_ready',
+                provider: status.provider,
                 whatsapp: status.ready ? 'connected' : 'disconnected',
                 queueSize: status.queueSize ?? 0,
             });

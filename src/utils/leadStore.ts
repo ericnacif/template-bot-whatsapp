@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.ts';
+import type { Config } from '../config.ts';
 import type { Lead, LeadStore } from '../domain/types.ts';
 
 export class MemoryLeadStore implements LeadStore {
@@ -27,9 +28,8 @@ export class FileLeadStore implements LeadStore {
     }
 }
 
-export function createLeadStore(): LeadStore {
-    if (config.leads.driver === 'memory') return new MemoryLeadStore();
-    return new FileLeadStore();
+/** Cria o store de leads conforme `LEAD_STORE_DRIVER`. */
+export function createLeadStore({ leads }: Pick<Config, 'leads'> = config): LeadStore {
+    if (leads.driver === 'memory') return new MemoryLeadStore();
+    return new FileLeadStore({ filePath: leads.filePath });
 }
-
-export const leadStore = createLeadStore();

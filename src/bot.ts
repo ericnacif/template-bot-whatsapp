@@ -1,0 +1,117 @@
+import { config as defaultConfig } from './config.ts';
+import type { Config } from './config.ts';
+import { loadFlow } from './config/flowLoader.ts';
+import type { IncomingMessage, LeadStore, SessionStore } from './domain/types.ts';
+import { createRouter } from './flows/router.ts';
+import type { MessageRouter } from './flows/router.ts';
+import type { Flow } from './flows/types.ts';
+import type { HealthStatus } from './health/server.ts';
+import type { MessagingProvider } from './messaging/provider.ts';
+import { anonymizeUserId, logError, logWarn } from './middlewares/logger.ts';
+import { RateLimiter } from './middlewares/rateLimiter.ts';
+import { errorMessage } from './utils/errors.ts';
+import { KeyedQueue } from './utils/keyedQueue.ts';
+import { createLeadStore } from './utils/leadStore.ts';
+import { shouldIgnore } from './utils/messageFilter.ts';
+import { MESSAGES } from './utils/messages.ts';
+import { createSessionStore } from './utils/sessionStore.ts';
+
+const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+
+/** Tudo é opcional: o que não for informado é criado a partir da configuração. */
+export interface BotDependencies {
+    config: Config;
+    flow: Flow;
+    sessions: SessionStore;
+    leads: LeadStore;
+    rateLimiter: RateLimiter;
+    router: MessageRouter;
+}
+
+export interface Bot {
+    start: () => Promise<void>;
+    stop: () => Promise<void>;
+    status: () => HealthStatus;
+}
+
+/**
+ * Monta o bot sobre um canal de mensagens.
+ *
+ * Cada mensagem passa por: filtro → rate limit → fila por contato → router →
+ * resposta de erro, se algo falhar. Mensagens do mesmo contato são processadas
+ * em ordem; contatos diferentes, em paralelo.
+ */
+export function createBot(
+    provider: MessagingProvider,
+    overrides: Partial<BotDependencies> = {},
+): Bot {
+    const config = overrides.config ?? defaultConfig;
+    const sessions = overrides.sessions ?? createSessionStore(config);
+    const leads = overrides.leads ?? createLeadStore(config);
+    const rateLimiter = overrides.rateLimiter ?? new RateLimiter(config.rateLimit);
+    const router =
+        overrides.router ??
+        createRouter({ flow: overrides.flow ?? loadFlow(config.bot.flowFile), sessions, leads });
+    const queue = new KeyedQueue();
+    let sweepTimer: NodeJS.Timeout | null = null;
+
+    async function replySafely(message: IncomingMessage, text: string): Promise<void> {
+        try {
+            await message.reply(text);
+        } catch {
+            /* o canal falhou ao responder; o motivo original já foi registrado */
+        }
+    }
+
+    async function process(message: IncomingMessage): Promise<void> {
+        const userHash = anonymizeUserId(message.from);
+        try {
+            await router(message);
+        } catch (error) {
+            logError('message_processing_failed', {
+                userHash,
+                error: errorMessage(error),
+                stack: error instanceof Error ? error.stack : undefined,
+            });
+            await replySafely(message, MESSAGES.error);
+        }
+    }
+
+    async function handle(message: IncomingMessage): Promise<void> {
+        if (shouldIgnore(message)) return;
+
+        if (!rateLimiter.allow(message.from)) {
+            logWarn('rate_limited', { userHash: anonymizeUserId(message.from) });
+            await replySafely(message, MESSAGES.rateLimited);
+            return;
+        }
+
+        await queue.enqueue(message.from, () => process(message));
+    }
+
+    provider.onMessage(handle);
+
+    return {
+        start: async () => {
+            sweepTimer ??= setInterval(() => {
+                void sessions.sweep();
+                rateLimiter.sweep();
+            }, SWEEP_INTERVAL_MS);
+            sweepTimer.unref();
+            await provider.start();
+        },
+
+        stop: async () => {
+            if (sweepTimer) clearInterval(sweepTimer);
+            sweepTimer = null;
+            await provider.stop();
+            await sessions.disconnect?.();
+        },
+
+        status: () => ({
+            ready: provider.isReady(),
+            provider: provider.name,
+            queueSize: queue.size(),
+        }),
+    };
+}

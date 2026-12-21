@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
+import { createSessionStore, InMemorySessionStore } from '../src/utils/sessionStore.ts';
 
 describe('InMemorySessionStore', async () => {
     it('cria uma sessão idle por padrão', async () => {
@@ -32,5 +32,15 @@ describe('InMemorySessionStore', async () => {
         await store.set('user-1', session);
         await store.reset('user-1');
         expect((await store.get('user-1')).step).toBe('idle');
+    });
+});
+
+describe('createSessionStore', () => {
+    it('usa memória com o TTL configurado', () => {
+        const store = createSessionStore({
+            session: { driver: 'memory', ttlMs: 1234, redisUrl: 'redis://localhost' },
+        });
+        if (!(store instanceof InMemorySessionStore)) throw new Error('driver errado');
+        expect(store.ttlMs).toBe(1234);
     });
 });

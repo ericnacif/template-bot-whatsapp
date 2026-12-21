@@ -1,4 +1,5 @@
 import { config } from '../config.ts';
+import type { Config } from '../config.ts';
 import type { Session, SessionStore } from '../domain/types.ts';
 import { RedisSessionStore } from './redisSessionStore.ts';
 
@@ -58,9 +59,9 @@ export class InMemorySessionStore implements SessionStore {
 }
 
 /** Cria o store de sessão conforme `SESSION_DRIVER`. */
-export function createSessionStore(): SessionStore {
-    if (config.session.driver === 'redis') return new RedisSessionStore();
-    return new InMemorySessionStore();
+export function createSessionStore({ session }: Pick<Config, 'session'> = config): SessionStore {
+    if (session.driver === 'redis') {
+        return new RedisSessionStore({ url: session.redisUrl, ttlMs: session.ttlMs });
+    }
+    return new InMemorySessionStore({ ttlMs: session.ttlMs });
 }
-
-export const sessionStore = createSessionStore();
