@@ -1,4 +1,5 @@
 {
+    "$schema": "../../schemas/flow.schema.json",
     "id": "pousada-serra-verde",
     "name": "Pousada Serra Verde",
     "initialStep": "main_menu",

@@ -4,6 +4,10 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 ## [Unreleased]
 
+### Added
+
+- JSON Schema for flows (`schemas/flow.schema.json`), referenced by every bundled flow through `$schema`, for autocompletion and validation in the editor. A test keeps it in step with the loader.
+
 ### Changed
 
 - The environment is read only in the composition root: `loadConfig(env)` is a pure function and modules receive their settings as arguments.

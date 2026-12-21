@@ -1,0 +1,142 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/ericnacif/template-bot-whatsapp/main/schemas/flow.schema.json",
+    "title": "WhatsApp bot conversation flow",
+    "description": "A declarative conversation: nodes connected by `next`. The bot validates the same rules on startup, plus references between nodes, which JSON Schema cannot express.",
+    "type": "object",
+    "required": ["id", "initialStep", "nodes"],
+    "properties": {
+        "$schema": { "type": "string" },
+        "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Stable identifier, stored with every lead (`flow_id`)."
+        },
+        "name": {
+            "type": "string",
+            "description": "Display name, available as `{{ flow.name }}`."
+        },
+        "initialStep": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Node entered when the contact sends a trigger word."
+        },
+        "triggerWords": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Words that restart the flow, compared case-insensitively."
+        },
+        "messages": {
+            "type": "object",
+            "properties": {
+                "noContext": {
+                    "type": "string",
+                    "description": "Reply when a message matches no node."
+                }
+            }
+        },
+        "handoff": {
+            "type": "object",
+            "properties": {
+                "node": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "`handoff` node entered by the keywords below."
+                },
+                "keywords": { "type": "array", "items": { "type": "string" } },
+                "durationMinutes": { "$ref": "#/$defs/positiveNumber" }
+            }
+        },
+        "nodes": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": { "$ref": "#/$defs/node" }
+        }
+    },
+    "$defs": {
+        "positiveNumber": { "type": "number", "exclusiveMinimum": 0 },
+        "nodeId": { "type": "string", "minLength": 1 },
+        "message": {
+            "type": "string",
+            "description": "Text sent when the node is entered. Accepts `{{ lead.field }}` placeholders."
+        },
+        "node": {
+            "type": "object",
+            "required": ["type", "message"],
+            "properties": {
+                "type": {
+                    "enum": ["menu", "input", "message", "handoff", "save_lead", "ai_reply"]
+                },
+                "message": { "$ref": "#/$defs/message" }
+            },
+            "allOf": [
+                {
+                    "if": { "properties": { "type": { "const": "menu" } } },
+                    "then": {
+                        "required": ["options"],
+                        "properties": {
+                            "options": {
+                                "type": "object",
+                                "minProperties": 1,
+                                "description": "What the contact types (e.g. `1`) mapped to the next node.",
+                                "additionalProperties": {
+                                    "type": "object",
+                                    "required": ["next"],
+                                    "properties": { "next": { "$ref": "#/$defs/nodeId" } }
+                                }
+                            },
+                            "invalidMessage": { "type": "string" }
+                        }
+                    }
+                },
+                {
+                    "if": { "properties": { "type": { "const": "input" } } },
+                    "then": {
+                        "required": ["field", "next"],
+                        "properties": {
+                            "field": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Lead field that stores the answer."
+                            },
+                            "next": { "$ref": "#/$defs/nodeId" },
+                            "validator": {
+                                "description": "`non_empty` when omitted.",
+                                "anyOf": [
+                                    { "enum": ["non_empty", "positive_integer", "date_br"] },
+                                    { "type": "string", "pattern": "^date_after:.+$" }
+                                ]
+                            },
+                            "invalidMessage": { "type": "string" }
+                        }
+                    }
+                },
+                {
+                    "if": { "properties": { "type": { "enum": ["message", "save_lead"] } } },
+                    "then": { "properties": { "next": { "$ref": "#/$defs/nodeId" } } }
+                },
+                {
+                    "if": { "properties": { "type": { "const": "handoff" } } },
+                    "then": {
+                        "properties": { "durationMinutes": { "$ref": "#/$defs/positiveNumber" } }
+                    }
+                },
+                {
+                    "if": { "properties": { "type": { "const": "ai_reply" } } },
+                    "then": {
+                        "required": ["instructions"],
+                        "properties": {
+                            "instructions": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Context and limits given to the model."
+                            },
+                            "next": { "$ref": "#/$defs/nodeId" },
+                            "fallbackMessage": { "type": "string" }
+                        }
+                    }
+                }
+            ]
+        }
+    }
+}

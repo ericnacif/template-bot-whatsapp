@@ -212,6 +212,7 @@ Copy [the default JSON flow](config/flows/default.json) and point `BOT_FLOW_FILE
 
 ```json
 {
+    "$schema": "../../schemas/flow.schema.json",
     "id": "my-business",
     "initialStep": "menu",
     "triggerWords": ["hello", "menu"],
@@ -237,6 +238,8 @@ Copy [the default JSON flow](config/flows/default.json) and point `BOT_FLOW_FILE
 ```
 
 Node types: `menu`, `input`, `message`, `handoff`, `save_lead` and `ai_reply`. Input validators: `non_empty`, `positive_integer`, `date_br` and `date_after:<field>`. Messages can interpolate collected fields such as `{{lead.name}}`. Unknown node types, unknown validators, missing fields and dangling `next` references are rejected when the flow loads.
+
+The [`$schema`](schemas/flow.schema.json) line gives editors such as VS Code autocompletion, inline docs and validation while you write the flow. A test keeps the schema in step with the loader.
 
 To add keyword commands, see [src/commands](src/commands).
 

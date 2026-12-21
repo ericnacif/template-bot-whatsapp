@@ -60,6 +60,7 @@
         "@types/pg": "^8.23.1",
         "@types/qrcode-terminal": "^0.12.2",
         "@vitest/coverage-v8": "^5.1.2",
+        "ajv": "^8.20.0",
         "eslint": "^10.17.0",
         "eslint-config-prettier": "^10.2.0",
         "globals": "^17.15.0",

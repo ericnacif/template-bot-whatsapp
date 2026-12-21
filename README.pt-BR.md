@@ -212,6 +212,8 @@ flowchart TD
     E -->|Lead| I[Persiste solicitação]
 ```
 
+Os fluxos começam com `"$schema": "../../schemas/flow.schema.json"`. Com isso, editores como o VS Code completam os campos, mostram a documentação de cada um e apontam erros enquanto você escreve. O [schema](schemas/flow.schema.json) é conferido por um teste contra o carregador do fluxo.
+
 ---
 
 ## 🛠️ Como personalizar
