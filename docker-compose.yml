@@ -12,8 +12,12 @@ services:
             LEAD_STORE_DRIVER: postgres
             DATABASE_URL: postgres://bot:${POSTGRES_PASSWORD:-bot}@postgres:5432/bot
             HTTP_PORT: 3000
+        # Localhost only: put a TLS reverse proxy in front to expose the webhook, the panel or
+        # /metrics. Use '3000:3000' to publish on every interface.
         ports:
-            - '3000:3000'
+            - '127.0.0.1:3000:3000'
+        # Time to finish the messages in the queue on shutdown (the bot waits up to 8 s).
+        stop_grace_period: 20s
         volumes:
             - whatsapp_auth:/app/.wwebjs_auth
             - bot_data:/app/data

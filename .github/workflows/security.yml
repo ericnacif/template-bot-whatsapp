@@ -7,13 +7,14 @@ on:
         branches: [main]
     schedule:
         - cron: '27 6 * * 1' # Mondays, to catch new advisories on unchanged code
+    workflow_dispatch: # full-history secret scan on demand
 
 permissions:
     contents: read
 
 concurrency:
-    group: security-${{ github.ref }}
-    cancel-in-progress: true
+    group: security-${{ github.ref }}-${{ github.event_name }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Third-party actions are pinned to a commit: a moved tag cannot change what runs here.
 jobs:
