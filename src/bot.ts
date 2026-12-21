@@ -5,14 +5,13 @@ import type { IncomingMessage, LeadStore, SessionStore } from './domain/types.ts
 import { createRouter } from './flows/router.ts';
 import type { MessageRouter } from './flows/router.ts';
 import type { Flow } from './flows/types.ts';
-import type { HealthStatus } from './health/server.ts';
+import type { HealthStatus } from './http/server.ts';
 import type { MessagingProvider } from './messaging/provider.ts';
 import { anonymizeUserId, logError, logWarn } from './middlewares/logger.ts';
 import { RateLimiter } from './middlewares/rateLimiter.ts';
 import { errorMessage } from './utils/errors.ts';
 import { KeyedQueue } from './utils/keyedQueue.ts';
 import { createLeadStore } from './utils/leadStore.ts';
-import { shouldIgnore } from './utils/messageFilter.ts';
 import { MESSAGES } from './utils/messages.ts';
 import { createSessionStore } from './utils/sessionStore.ts';
 
@@ -38,7 +37,8 @@ export interface Bot {
  * Monta o bot sobre um canal de mensagens.
  *
  * Cada mensagem passa por: filtro → rate limit → fila por contato → router →
- * resposta de erro, se algo falhar. Mensagens do mesmo contato são processadas
+ * resposta de erro, se algo falhar. Filtros próprios do canal (grupos, status)
+ * ficam no adaptador. Mensagens do mesmo contato são processadas
  * em ordem; contatos diferentes, em paralelo.
  */
 export function createBot(
@@ -78,7 +78,7 @@ export function createBot(
     }
 
     async function handle(message: IncomingMessage): Promise<void> {
-        if (shouldIgnore(message)) return;
+        if (message.fromMe || message.body.trim() === '') return;
 
         if (!rateLimiter.allow(message.from)) {
             logWarn('rate_limited', { userHash: anonymizeUserId(message.from) });

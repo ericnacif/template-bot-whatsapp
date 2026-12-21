@@ -71,13 +71,24 @@ export const config = {
         driver: enumFromEnv('LEAD_STORE_DRIVER', 'file', ['file', 'memory']),
         filePath: stringFromEnv('LEAD_STORE_PATH', 'data/leads.ndjson'),
     },
-    health: {
-        enabled: boolFromEnv('HEALTH_ENABLED', true),
-        port: intFromEnv('HEALTH_PORT', 3000, { min: 0 }),
+    http: {
+        /** Porta do servidor de /health, /ready e do webhook. HEALTH_PORT é o nome antigo. */
+        port: intFromEnv('HTTP_PORT', intFromEnv('HEALTH_PORT', 3000, { min: 0 }), { min: 0 }),
+    },
+    messaging: {
+        provider: enumFromEnv('MESSAGING_PROVIDER', 'wwebjs', ['wwebjs', 'cloud']),
     },
     whatsapp: {
         /** Em containers, aponta para o Chromium do sistema. */
         browserPath: optionalEnv('PUPPETEER_EXECUTABLE_PATH'),
+    },
+    cloud: {
+        accessToken: optionalEnv('CLOUD_API_ACCESS_TOKEN'),
+        phoneNumberId: optionalEnv('CLOUD_API_PHONE_NUMBER_ID'),
+        appSecret: optionalEnv('CLOUD_API_APP_SECRET'),
+        verifyToken: optionalEnv('CLOUD_API_VERIFY_TOKEN'),
+        graphApiVersion: stringFromEnv('CLOUD_API_GRAPH_VERSION', 'v26.0'),
+        webhookPath: stringFromEnv('CLOUD_API_WEBHOOK_PATH', '/webhook'),
     },
     reconnect: {
         initialDelayMs: intFromEnv('RECONNECT_INITIAL_SECONDS', 5) * 1000,

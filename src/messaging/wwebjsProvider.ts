@@ -4,6 +4,7 @@ import { config } from '../config.ts';
 import type { IncomingMessage } from '../domain/types.ts';
 import { logError, logInfo, logWarn } from '../middlewares/logger.ts';
 import { errorMessage } from '../utils/errors.ts';
+import { shouldIgnore } from '../utils/messageFilter.ts';
 import type { MessageHandler, MessagingProvider } from './provider.ts';
 
 /** Parte do `Client` do whatsapp-web.js que o adaptador usa; permite testar sem navegador. */
@@ -109,7 +110,9 @@ export class WwebjsProvider implements MessagingProvider {
             this.scheduleReconnect();
         });
 
+        // Grupos, status, canais e mensagens próprias não são conversas com clientes.
         this.client.on('message', (message) => {
+            if (shouldIgnore(message)) return;
             void this.handler?.(message);
         });
     }

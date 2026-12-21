@@ -34,13 +34,12 @@ describe('createBot', () => {
         expect(message.reply).toHaveBeenCalledWith(flow.nodes.main_menu?.message);
     });
 
-    it('ignora grupos, status e mensagens vazias antes de qualquer processamento', async () => {
+    it('ignora mensagens vazias e próprias antes de qualquer processamento', async () => {
         const router = vi.fn();
         const { provider } = setup({ router });
 
-        await provider.deliver(makeMessage('oi', '123@g.us'));
-        await provider.deliver(makeMessage('oi', 'status@broadcast'));
         await provider.deliver(makeMessage('   ', '5511900000002@c.us'));
+        await provider.deliver({ ...makeMessage('oi', '5511900000002@c.us'), fromMe: true });
 
         expect(router).not.toHaveBeenCalled();
     });

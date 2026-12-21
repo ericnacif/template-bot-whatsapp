@@ -137,7 +137,7 @@ Regras gerais:
 
 > Concluído em 21/12/2026. `index.ts` ficou com 27 linhas. O adaptador do whatsapp-web.js recebe o cliente por injeção, então a reconexão com backoff também ganhou testes com timers falsos. O simulador usa `createRouter` com sessões em memória. O `/ready` passou a informar o provider. 82 testes; cobertura de linhas em 94,6%.
 
-### 5. Adaptador para a WhatsApp Cloud API, com teste real — 3,5 h
+### 5. Adaptador para a WhatsApp Cloud API, com teste real — 3,5 h 🟡
 
 2,5 h de código e testes; 1 h de configuração na Meta e gravação.
 
@@ -148,10 +148,14 @@ Regras gerais:
 
 **Pronto quando:**
 
-- [ ] um teste rejeita uma requisição com assinatura inválida (403);
-- [ ] um teste converte um payload de exemplo da documentação da Meta na mensagem interna e responde pela Graph API (simulada no teste);
+- [x] um teste rejeita uma requisição com assinatura inválida (403);
+- [x] um teste converte um payload de exemplo da documentação da Meta na mensagem interna e responde pela Graph API (simulada no teste);
 - [ ] um GIF de até 30 s mostra o fluxo da pousada respondendo pelo número de teste da Meta, publicado no README;
-- [ ] o README tem uma seção de setup da Cloud API com os passos na Meta e as variáveis necessárias.
+- [x] o README tem uma seção de setup da Cloud API com os passos na Meta e as variáveis necessárias.
+
+> Código concluído em 21/12/2026 (Graph API v26.0). Além do pedido: corpo limitado a 1 MB (413), descarte de eventos reenviados pelo id, resposta 200 antes do processamento e erro claro listando as variáveis que faltam. O filtro de grupos e status passou para o adaptador do whatsapp-web.js, porque é regra daquele canal. `HEALTH_PORT` virou `HTTP_PORT` (o nome antigo continua aceito) e `HEALTH_ENABLED` saiu: o servidor HTTP sempre sobe, já que o webhook depende dele. 99 testes.
+>
+> **Pendente:** o teste real com o número de teste da Meta e o GIF dependem da conta de desenvolvedor do dono do repositório.
 
 ### 6. Documentação, release v2.0.0 e sinais de trabalho em time — 1,5 h
 
