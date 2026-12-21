@@ -68,8 +68,10 @@ export const config = {
         hashSecret: stringFromEnv('LOG_HASH_SECRET', ''),
     },
     leads: {
-        driver: enumFromEnv('LEAD_STORE_DRIVER', 'file', ['file', 'memory']),
+        driver: enumFromEnv('LEAD_STORE_DRIVER', 'file', ['file', 'memory', 'postgres']),
         filePath: stringFromEnv('LEAD_STORE_PATH', 'data/leads.ndjson'),
+        /** Usado quando LEAD_STORE_DRIVER=postgres. */
+        databaseUrl: optionalEnv('DATABASE_URL'),
     },
     http: {
         /** Porta do servidor de /health, /ready e do webhook. HEALTH_PORT é o nome antigo. */

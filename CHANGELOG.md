@@ -2,6 +2,16 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [2.3.0] - 2026-12-21
+
+### Adicionado
+
+- Driver `LEAD_STORE_DRIVER=postgres` (`DATABASE_URL`): colunas fixas para a origem do lead e `jsonb` para os campos de cada fluxo.
+- Migrações SQL versionadas em `migrations/`, aplicadas quando o bot sobe, cada uma numa transação e sob advisory lock.
+- `LeadStore.list({ limit, flowId })` em todos os drivers, e os ganchos `init`/`close` chamados no início e no fim do bot.
+- Postgres no Docker Compose, com a tabela criada sem passo manual; a CI confere isso e roda os testes de integração com um Postgres de serviço.
+- ADR 0003: leads no PostgreSQL com jsonb e migrações SQL.
+
 ## [2.2.0] - 2026-12-21
 
 ### Adicionado

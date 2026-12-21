@@ -49,6 +49,19 @@ export interface SessionStore {
     disconnect?(): Promise<void>;
 }
 
+export interface LeadQuery {
+    /** Máximo de leads devolvidos. */
+    limit: number;
+    /** Só leads deste fluxo. */
+    flowId?: string | undefined;
+}
+
 export interface LeadStore {
     save(lead: Lead): Promise<Lead>;
+    /** Leads do mais recente para o mais antigo. */
+    list(query: LeadQuery): Promise<Lead[]>;
+    /** Prepara o armazenamento (ex.: aplica migrações). Chamado no início do bot. */
+    init?(): Promise<void>;
+    /** Libera conexões. Chamado no desligamento. */
+    close?(): Promise<void>;
 }

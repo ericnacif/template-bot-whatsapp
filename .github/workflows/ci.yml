@@ -28,9 +28,23 @@ jobs:
                     --health-interval 5s
                     --health-timeout 3s
                     --health-retries 10
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_USER: bot
+                    POSTGRES_PASSWORD: bot
+                    POSTGRES_DB: bot_test
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U bot -d bot_test"
+                    --health-interval 5s
+                    --health-timeout 3s
+                    --health-retries 10
 
         env:
             REDIS_URL: redis://127.0.0.1:6379
+            DATABASE_URL: postgres://bot:bot@127.0.0.1:5432/bot_test
 
         steps:
             - name: Checkout
@@ -89,3 +103,20 @@ jobs:
                       | docker run -i --rm template-bot-whatsapp:ci npm run simulate:pousada \
                       | tee simulate.log
                   grep -q 'Pousada Serra Verde' simulate.log
+
+            - name: Compose creates the database schema
+              run: |
+                  touch .env
+                  docker compose up -d --wait --wait-timeout 120
+                  docker compose exec -T postgres \
+                      psql -U bot -d bot -tAc 'SELECT version FROM schema_migrations' \
+                      | grep -qx 0001_create_leads
+                  docker compose exec -T postgres psql -U bot -d bot -c '\d leads'
+
+            - name: Compose logs on failure
+              if: failure()
+              run: docker compose logs --no-color
+
+            - name: Stop compose
+              if: always()
+              run: docker compose down -v

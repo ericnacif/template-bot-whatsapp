@@ -74,7 +74,7 @@ flowchart LR
     Router --> Engine[flow engine]
     Engine --> Flow[(JSON flow)]
     Engine --> Sessions[(sessions<br/>memory / Redis)]
-    Engine --> Leads[(leads<br/>NDJSON / memory)]
+    Engine --> Leads[(leads<br/>PostgreSQL / NDJSON / memory)]
 ```
 
 `src/index.ts` is a 28-line composition root: it picks the provider from `MESSAGING_PROVIDER`, starts the HTTP server and handles shutdown. Everything else is created by factories and can be replaced in tests.
@@ -87,12 +87,14 @@ src/
     flows/          Router, flow engine and the typed flow schema
     config/         Flow loading and validation
     domain/         Message, session, lead and store contracts
+    database/       SQL migration runner
     http/           /health, /ready and provider routes such as the webhook
     middlewares/    Structured logging and rate limiting
     utils/          Sessions, queues, leads and input validation
 config/flows/       Default JSON conversation
 examples/pousada/   Guesthouse demonstration
 tests/              Vitest suites and fixtures
+migrations/         Versioned SQL schema
 docs/adr/           Architecture decision records
 ```
 
@@ -100,6 +102,7 @@ Design decisions are recorded as ADRs:
 
 - [ADR 0001 — TypeScript and a discriminated union for flows](docs/adr/0001-typescript-and-discriminated-union-for-flows.md)
 - [ADR 0002 — A messaging port with two providers](docs/adr/0002-messaging-port-with-two-providers.md)
+- [ADR 0003 — PostgreSQL leads with jsonb and plain SQL migrations](docs/adr/0003-postgres-leads-with-jsonb-and-sql-migrations.md)
 
 ## Quick start
 
@@ -153,7 +156,16 @@ The webhook answers Meta's verification challenge only with the right token, rej
 docker compose up --build
 ```
 
-Compose runs the bot and Redis with persistent volumes for authentication, sessions and leads. The HTTP server exposes `/health` and `/ready` on port 3000 (`HTTP_PORT`). The full variable reference is in [the example environment file](.env.example) and the [Portuguese guide](README.pt-BR.md#3-configure-as-variáveis-de-ambiente).
+Compose runs the bot, Redis for sessions and PostgreSQL for leads, with persistent volumes. The HTTP server exposes `/health` and `/ready` on port 3000 (`HTTP_PORT`). The full variable reference is in [the example environment file](.env.example) and the [Portuguese guide](README.pt-BR.md#3-configure-as-variáveis-de-ambiente).
+
+### Leads in PostgreSQL
+
+```bash
+LEAD_STORE_DRIVER=postgres
+DATABASE_URL=postgres://bot:bot@127.0.0.1:5432/bot
+```
+
+Leads keep their origin in columns (`id`, `flow_id`, `contact_id`, `created_at`) and the fields each flow collects in a `jsonb` column, so a new flow needs no schema change. The schema lives in numbered SQL files under [`migrations/`](migrations); the bot applies pending ones on startup, each in a transaction, under an advisory lock. Docker Compose already runs Postgres with this driver, so `docker compose up` creates the table with no manual step. The other drivers are `file` (NDJSON, the default) and `memory`.
 
 ### Metrics
 
@@ -232,7 +244,7 @@ npm run audit
 ## Scope and limitations
 
 - whatsapp-web.js automates WhatsApp Web unofficially and may break or be restricted. Prefer the Cloud API for anything beyond prototypes, and never use either for spam.
-- The NDJSON lead store is for demonstrations. Personal data needs consent, access control and retention rules.
+- Leads are personal data. Whatever the driver, they need consent, access control and retention rules; the NDJSON store is for demonstrations only.
 - Redis keeps conversation state across restarts, but WhatsApp Web authentication still lives on a local volume.
 - The Cloud API adapter handles text messages. Media, templates and interactive buttons are not implemented yet.
 

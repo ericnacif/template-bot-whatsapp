@@ -135,4 +135,27 @@ describe('createBot', () => {
         expect(disconnect).toHaveBeenCalledOnce();
         expect(bot.status().ready).toBe(false);
     });
+
+    it('prepara o store de leads antes do canal e o fecha no stop', async () => {
+        const events: string[] = [];
+        const leads = Object.assign(new MemoryLeadStore(), {
+            init: vi.fn(async () => {
+                events.push('leads.init');
+            }),
+            close: vi.fn(async () => {
+                events.push('leads.close');
+            }),
+        });
+        const { bot, provider } = setup({ leads });
+        const start = provider.start.bind(provider);
+        vi.spyOn(provider, 'start').mockImplementation(async () => {
+            events.push('provider.start');
+            await start();
+        });
+
+        await bot.start();
+        await bot.stop();
+
+        expect(events).toEqual(['leads.init', 'provider.start', 'leads.close']);
+    });
 });

@@ -9,6 +9,8 @@ services:
         environment:
             SESSION_DRIVER: redis
             REDIS_URL: redis://redis:6379
+            LEAD_STORE_DRIVER: postgres
+            DATABASE_URL: postgres://bot:${POSTGRES_PASSWORD:-bot}@postgres:5432/bot
             HTTP_PORT: 3000
         ports:
             - '3000:3000'
@@ -17,6 +19,8 @@ services:
             - bot_data:/app/data
         depends_on:
             redis:
+                condition: service_healthy
+            postgres:
                 condition: service_healthy
 
     redis:
@@ -31,7 +35,24 @@ services:
             timeout: 3s
             retries: 10
 
+    # Leads. A tabela é criada pelas migrações quando o bot sobe.
+    postgres:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_USER: bot
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bot}
+            POSTGRES_DB: bot
+        volumes:
+            - postgres_data:/var/lib/postgresql
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-U', 'bot', '-d', 'bot']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
 volumes:
     whatsapp_auth:
     bot_data:
     redis_data:
+    postgres_data:
