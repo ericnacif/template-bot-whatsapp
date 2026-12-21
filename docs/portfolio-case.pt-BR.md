@@ -16,7 +16,7 @@ Pequenos negócios costumam responder repetidamente às mesmas perguntas e perde
 
 - Fluxos declarativos em JSON, sem alteração do motor para trocar textos ou caminhos.
 - Coleta e validação de nome, entrada, saída e quantidade de hóspedes.
-- Persistência local em NDJSON ou armazenamento em memória para testes.
+- Leads no PostgreSQL com migrações versionadas, ou em NDJSON e memória para demonstração e testes.
 - Handoff que pausa respostas automáticas por um período configurável.
 - Sessões em memória ou Redis, fila por contato e rate limiting.
 - Endpoints de saúde, reconexão progressiva, logs privados e encerramento seguro.
@@ -64,13 +64,13 @@ npm run audit
 
 ## Decisões e limites
 
-O JSON torna a personalização acessível e testável, mas não substitui um editor visual. O NDJSON deixa a demonstração simples e auditável, mas não é um banco de produção. O `whatsapp-web.js` permite um protótipo rápido com QR Code; para operação real, o mesmo bot roda na Cloud API oficial, trocando só `MESSAGING_PROVIDER`.
+O JSON torna a personalização acessível e testável, mas não substitui um editor visual. Os leads vão para o PostgreSQL no Docker Compose (o NDJSON fica para a demonstração sem configuração), com os campos coletados em `jsonb`, então um fluxo novo não exige migração. O `whatsapp-web.js` permite um protótipo rápido com QR Code; para operação real, o mesmo bot roda na Cloud API oficial, trocando só `MESSAGING_PROVIDER`.
 
 Por isso, esta entrega é posicionada como projeto de portfólio e base técnica. Ela não promete SLA, conformidade ou operação comercial crítica.
 
 ## Próxima etapa comercial
 
-Uma evolução comercial deve incluir mídia e templates na Cloud API, banco gerenciado, painel administrativo, autenticação e papéis, integração ativa com IA, métricas e alertas, políticas LGPD e isolamento multiempresa. Os próximos passos estão no [plano de melhorias](PLANO-DE-MELHORIAS.md).
+A versão 2.5 já traz imagem publicada para amd64 e arm64, métricas Prometheus, leads no PostgreSQL, passo opcional de IA e painel só de leitura protegido por token. Uma evolução comercial ainda deve incluir mídia e templates na Cloud API, contas por usuário com papéis e trilha de auditoria, alertas sobre as métricas, políticas LGPD (consentimento, retenção e exclusão) e isolamento multiempresa. O raciocínio de cada etapa está no [plano de melhorias](PLANO-DE-MELHORIAS.md).
 
 ## Resumo para portfólio
 

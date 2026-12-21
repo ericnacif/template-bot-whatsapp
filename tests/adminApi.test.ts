@@ -1,0 +1,168 @@
+import { once } from 'node:events';
+import type http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import pg from 'pg';
+import { createBot } from '../src/bot.ts';
+import { config } from '../src/config.ts';
+import { loadFlow } from '../src/config/flowLoader.ts';
+import type { Lead, LeadStore } from '../src/domain/types.ts';
+import { createAdminRoutes } from '../src/http/adminApi.ts';
+import { ADMIN_PAGE_CSP } from '../src/http/adminPage.ts';
+import { closeHttpServer, startHttpServer } from '../src/http/server.ts';
+import { MemoryLeadStore } from '../src/utils/leadStore.ts';
+import { PostgresLeadStore } from '../src/utils/postgresLeadStore.ts';
+import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
+import { FakeProvider } from './fakeProvider.ts';
+
+const TOKEN = 'test-admin-token-0123456789abcdef';
+const NOW = Date.parse('2026-12-21T15:00:00.000Z');
+
+const lead: Lead = {
+    id: '00000000-0000-4000-8000-000000000401',
+    flowId: 'pousada-serra-verde',
+    contactId: '5511900000401@c.us',
+    createdAt: '2026-12-21T14:00:00.000Z',
+    name: 'Ana',
+};
+
+let server: http.Server | null = null;
+
+afterEach(async () => {
+    await closeHttpServer(server);
+    server = null;
+});
+
+async function serve(leads: LeadStore = new MemoryLeadStore()) {
+    const sessions = new InMemorySessionStore({ ttlMs: 2 * 60 * 60 * 1000 });
+    server = startHttpServer({
+        port: 0,
+        routes: createAdminRoutes({ token: TOKEN, leads, sessions, now: () => NOW }),
+    });
+    await once(server, 'listening');
+    const { port } = server.address() as AddressInfo;
+    const get = (path: string, token: string | null = TOKEN) =>
+        fetch(`http://127.0.0.1:${port}${path}`, {
+            headers: token === null ? {} : { authorization: `Bearer ${token}` },
+        });
+    return { get, sessions, leads };
+}
+
+describe('API de leitura do painel', () => {
+    it('responde 401 sem token ou com token errado, sem vazar dados', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { get } = await serve();
+
+        for (const token of [null, 'errado', `${TOKEN}x`]) {
+            const response = await get('/api/leads', token);
+            expect(response.status).toBe(401);
+            expect(response.headers.get('www-authenticate')).toBe('Bearer');
+            expect(await response.json()).toEqual({ error: 'unauthorized' });
+        }
+        expect((await get('/api/handoffs', null)).status).toBe(401);
+        warn.mockRestore();
+    });
+
+    it('lista leads com o token, com limite e filtro por fluxo', async () => {
+        const leads = new MemoryLeadStore();
+        await leads.save(lead);
+        await leads.save({ ...lead, id: 'other', flowId: 'default', createdAt: NOW.toString() });
+        const { get } = await serve(leads);
+
+        const response = await get('/api/leads?flow=pousada-serra-verde');
+        expect(response.status).toBe(200);
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(await response.json()).toEqual({ leads: [lead] });
+
+        expect(
+            ((await (await get('/api/leads?limit=1')).json()) as { leads: Lead[] }).leads,
+        ).toHaveLength(1);
+        for (const limit of ['0', '201', 'abc', '1.5']) {
+            expect((await get(`/api/leads?limit=${limit}`)).status).toBe(400);
+        }
+    });
+
+    it('lista os atendimentos humanos ativos', async () => {
+        const { get, sessions } = await serve();
+        await sessions.set('5511900000402@c.us', {
+            step: 'human_handoff',
+            handoffUntil: NOW + 30 * 60_000,
+        });
+        await sessions.set('5511900000403@c.us', { step: 'main_menu' });
+
+        const response = await get('/api/handoffs');
+
+        expect(await response.json()).toEqual({
+            generatedAt: '2026-12-21T15:00:00.000Z',
+            handoffs: [{ contactId: '5511900000402@c.us', until: '2026-12-21T15:30:00.000Z' }],
+        });
+    });
+
+    it('serve o painel sem token, com CSP restrita e sem dados embutidos', async () => {
+        const leads = new MemoryLeadStore();
+        await leads.save(lead);
+        const { get } = await serve(leads);
+
+        const response = await get('/admin', null);
+        const html = await response.text();
+
+        expect(response.status).toBe(200);
+        expect(response.headers.get('content-type')).toContain('text/html');
+        expect(response.headers.get('content-security-policy')).toBe(ADMIN_PAGE_CSP);
+        expect(ADMIN_PAGE_CSP).toContain("default-src 'none'");
+        expect(ADMIN_PAGE_CSP).toMatch(/script-src 'sha256-[\w+/=]+'/);
+        expect(response.headers.get('x-frame-options')).toBe('DENY');
+        expect(html).toContain('Painel de atendimento');
+        expect(html).not.toContain('innerHTML');
+        expect(html).not.toContain('5511900000401');
+    });
+
+    it('recusa um token curto demais', () => {
+        expect(() =>
+            createAdminRoutes({
+                token: 'curto',
+                leads: new MemoryLeadStore(),
+                sessions: new InMemorySessionStore(),
+            }),
+        ).toThrow('pelo menos 24 caracteres');
+    });
+
+    it('só entra nas rotas do bot quando ADMIN_API_TOKEN está definido', () => {
+        const flow = loadFlow('config/flows/default.json');
+        const deps = { flow, leads: new MemoryLeadStore(), sessions: new InMemorySessionStore() };
+        const paths = (apiToken: string | undefined) =>
+            createBot(new FakeProvider(), {
+                ...deps,
+                config: { ...config, admin: { apiToken } },
+            }).routes.map((route) => route.path);
+
+        expect(paths(undefined)).toEqual(['/metrics']);
+        expect(paths(TOKEN)).toEqual(['/metrics', '/api/leads', '/api/handoffs', '/admin']);
+    });
+});
+
+// Integração: a API lê do PostgreSQL de verdade quando DATABASE_URL existe (a CI sobe um).
+const connectionString = process.env.DATABASE_URL;
+
+describe.skipIf(!connectionString)('API de leitura com PostgreSQL (integração)', () => {
+    it('lista leads gravados no Postgres', async () => {
+        // Schema próprio: os arquivos de teste rodam em paralelo no mesmo banco.
+        const admin = new pg.Pool({ connectionString });
+        await admin.query('DROP SCHEMA IF EXISTS admin_api_test CASCADE');
+        await admin.query('CREATE SCHEMA admin_api_test');
+        const url = new URL(connectionString ?? '');
+        url.searchParams.set('options', '-c search_path=admin_api_test');
+        const store = new PostgresLeadStore({ connectionString: url.toString() });
+        try {
+            await store.save(lead);
+            const { get } = await serve(store);
+
+            expect((await get('/api/leads', null)).status).toBe(401);
+            expect(await (await get('/api/leads')).json()).toEqual({ leads: [lead] });
+        } finally {
+            await store.close();
+            await admin.query('DROP SCHEMA admin_api_test CASCADE');
+            await admin.end();
+        }
+    });
+});

@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/Node.js-26_LTS-339933?style=for-the-badge&logo=node.js&logoColor=white" />
   <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
   <img src="https://img.shields.io/badge/WhatsApp-Cloud_API_%2B_Web-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" />
-  <img src="https://img.shields.io/badge/cobertura-94,8%25_linhas-brightgreen?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/cobertura-96,3%25_linhas-brightgreen?style=for-the-badge" />
   <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" />
 </p>
 
@@ -37,16 +37,16 @@ docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pou
 - ✅ **Rate limiting** — proteção básica contra flood por usuário
 - ✅ **Fila por usuário** — mensagens do mesmo contato são processadas na ordem correta
 - ✅ **Captura de leads** — PostgreSQL com migrações versionadas, ou arquivo NDJSON para demonstrações
-- ✅ **Atendimento humano** — pausa automática do bot durante o handoff
+- ✅ **Atendimento humano** — pausa automática do bot durante o handoff, acompanhada no painel web
 - ✅ **Saúde, métricas e reconexão** — liveness/readiness, `/metrics` no formato Prometheus e retry progressivo
 - ✅ **Logs estruturados e privados** — identificadores anônimos e corpo oculto por padrão
-- ✅ **Cobertura automatizada** — 99 testes, ESLint type-aware, Prettier, typecheck e limites na CI
+- ✅ **Cobertura automatizada** — 136 testes, ESLint type-aware, Prettier, typecheck e limites na CI
 
 ## 📌 Status do projeto
 
-Versão 2.4.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA é opcional e fica desligada sem `ANTHROPIC_API_KEY`.
+Versão 2.5.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA é opcional e fica desligada sem `ANTHROPIC_API_KEY`.
 
-As decisões de arquitetura estão registradas em [ADRs](docs/adr/README.md): [TypeScript e união discriminada para o fluxo](docs/adr/0001-typescript-and-discriminated-union-for-flows.md) [porta de mensageria com dois providers](docs/adr/0002-messaging-port-with-two-providers.md) e [leads no PostgreSQL com jsonb e migrações SQL](docs/adr/0003-postgres-leads-with-jsonb-and-sql-migrations.md).
+As decisões de arquitetura estão registradas em [ADRs](docs/adr/README.md): [TypeScript e união discriminada para o fluxo](docs/adr/0001-typescript-and-discriminated-union-for-flows.md), [porta de mensageria com dois providers](docs/adr/0002-messaging-port-with-two-providers.md), [leads no PostgreSQL com jsonb e migrações SQL](docs/adr/0003-postgres-leads-with-jsonb-and-sql-migrations.md) e [painel só de leitura, sem histórico de conversas](docs/adr/0004-read-only-panel-without-conversation-history.md).
 
 ---
 
@@ -62,7 +62,16 @@ template-bot-whatsapp/
 │   ├── config/
 │   │   └── flowLoader.ts     # Leitura e validação dos fluxos JSON
 │   ├── http/
-│   │   └── server.ts         # /health, /ready e rotas do canal (webhook)
+│   │   ├── server.ts         # /health, /ready e rotas do canal (webhook)
+│   │   ├── adminApi.ts       # API de leitura com token (/api/leads, /api/handoffs)
+│   │   └── adminPage.ts      # Painel web em /admin, com CSP por hash
+│   ├── ai/
+│   │   ├── provider.ts       # Porta AiProvider usada pelo node ai_reply
+│   │   └── claudeProvider.ts # Adaptador Claude (SDK oficial da Anthropic)
+│   ├── observability/
+│   │   └── metrics.ts        # Métricas Prometheus em /metrics
+│   ├── database/
+│   │   └── migrate.ts        # Aplica as migrações SQL na subida
 │   ├── commands/
 │   │   ├── index.ts          # Registro de comandos (keyword → handler)
 │   │   └── ping.ts           # Exemplo de comando por palavra-chave
@@ -74,7 +83,8 @@ template-bot-whatsapp/
 │   │   ├── sessionStore.ts   # Sessões em memória com TTL
 │   │   ├── redisSessionStore.ts # Implementação opcional com Redis
 │   │   ├── keyedQueue.ts     # Fila independente por usuário
-│   │   ├── leadStore.ts      # Persistência de leads
+│   │   ├── leadStore.ts      # Leads em memória ou NDJSON
+│   │   ├── postgresLeadStore.ts # Leads no PostgreSQL (jsonb)
 │   │   ├── inputValidators.ts # Validadores reutilizáveis
 │   │   └── messageFilter.ts  # Filtro de origens e mensagens ignoradas
 │   ├── domain/
@@ -89,7 +99,9 @@ template-bot-whatsapp/
 │   └── config.ts             # Configuração lida do .env
 ├── config/flows/             # Fluxo padrão em JSON
 ├── examples/pousada/         # Caso demonstrativo completo
-├── docs/                     # Case, GIF, imagem e vídeo de demonstração
+├── examples/pousada-ia/      # Dúvidas respondidas com IA (ai_reply)
+├── migrations/               # Esquema SQL versionado
+├── docs/                     # Case, ADRs, GIF, vídeo e captura do painel
 ├── tests/                    # Testes (Vitest)
 ├── tsconfig.json             # TypeScript strict
 ├── .env.example              # Variáveis de ambiente de exemplo
@@ -139,6 +151,8 @@ Edite o `.env` com suas configurações. As variáveis disponíveis:
 | `LEAD_STORE_DRIVER`         | `file`                      | Armazena leads em `file`, `memory` ou `postgres`        |
 | `LEAD_STORE_PATH`           | `data/leads.ndjson`         | Arquivo local de leads                                  |
 | `DATABASE_URL`              | —                           | URL do PostgreSQL (quando `LEAD_STORE_DRIVER=postgres`) |
+| `ADMIN_API_TOKEN`           | —                           | Liga a API de leitura e o painel em `/admin`            |
+| `ANTHROPIC_API_KEY`         | —                           | Liga os nodes `ai_reply` (veja a seção de IA)           |
 | `HTTP_PORT`                 | `3000`                      | Porta de /health, /ready e do webhook                   |
 | `MESSAGING_PROVIDER`        | `wwebjs`                    | Canal: `wwebjs` (QR Code) ou `cloud` (Meta)             |
 | `CLOUD_API_*`               | —                           | Credenciais da Cloud API (veja a seção abaixo)          |
@@ -349,6 +363,21 @@ Os dois drivers usam a mesma interface (`get`/`set`/`reset`/`activeHandoffs`), e
 
 O healthcheck do contêiner usa o endpoint de liveness. Orquestradores e balanceadores devem usar `/ready` para decidir quando enviar tráfego.
 
+## 🖥️ Painel e API de leitura
+
+![Painel de atendimento com leads recentes e contatos com atendente](docs/admin-panel.png)
+
+Defina `ADMIN_API_TOKEN` (24 caracteres ou mais, por exemplo `openssl rand -hex 32`) e abra `http://localhost:3000/admin`. O painel mostra os leads recentes e os contatos em atendimento humano, atualizando a cada 15 segundos. Ele consome uma API só de leitura, que também pode ser chamada direto:
+
+```bash
+curl -H "Authorization: Bearer $ADMIN_API_TOKEN" "http://localhost:3000/api/leads?limit=20&flow=pousada-serra-verde"
+curl -H "Authorization: Bearer $ADMIN_API_TOKEN" http://localhost:3000/api/handoffs
+```
+
+Sem o token, as rotas respondem `401`; sem `ADMIN_API_TOKEN`, nem existem. O token é comparado em tempo constante, a página roda com CSP restrita por hash e monta os dados com `textContent`. O histórico das conversas não é armazenado, por decisão ([ADR 0004](docs/adr/0004-read-only-panel-without-conversation-history.md)). Fora do localhost, sirva por HTTPS.
+
+---
+
 ## 📈 Métricas
 
 `GET /metrics` responde no formato do Prometheus, na mesma porta. Nenhum label leva número de telefone ou texto de mensagem.
@@ -407,7 +436,7 @@ docker pull ghcr.io/ericnacif/template-bot-whatsapp:latest
 
 ## ✅ Qualidade
 
-Medição de 21/12/2026: **99 testes em 18 arquivos**, com cobertura de **94,8% das linhas**, 92,4% dos statements, 83,5% dos branches e 94,0% das funções. A CI falha se a cobertura cair abaixo de 90 / 90 / 80 / 90.
+Medição de 21/12/2026: **136 testes em 23 arquivos**, com cobertura de **96,3% das linhas**, 94,7% dos statements, 86,6% dos branches e 95,4% das funções. A CI falha se a cobertura cair abaixo de 92 / 92 / 82 / 92. Os drivers Redis e PostgreSQL têm testes de integração que rodam na CI contra containers de serviço (`REDIS_URL`, `DATABASE_URL`) e são pulados localmente sem eles.
 
 Cada PR roda dois jobs: `quality` (ESLint type-aware sem `any`, Prettier, `tsc`, build, testes com cobertura e auditoria de produção) e `docker` (build multi-stage, teste do `/health` e do simulador dentro do container).
 
@@ -449,8 +478,8 @@ O roteiro está no [plano de melhorias](docs/PLANO-DE-MELHORIAS.md).
 - **v2.1.0:** imagem Docker publicada no GHCR e demo em 1 comando.
 - **v2.2.0:** métricas no formato Prometheus em `/metrics`.
 - **v2.3.0:** leads no PostgreSQL, com migrações versionadas.
-- **v2.4.0 (atual):** passo `ai_reply` no fluxo, com o Claude e desligado sem chave.
-- **Próximos:** painel web com API de leitura.
+- **v2.4.0:** passo `ai_reply` no fluxo, com o Claude e desligado sem chave.
+- **v2.5.0 (atual):** API de leitura com token e painel web de atendimento.
 
 ---
 

@@ -15,7 +15,7 @@
 A TypeScript WhatsApp chatbot with a declarative conversation engine, per-contact sessions, lead capture and human handoff. It runs on the **official WhatsApp Cloud API** or on **WhatsApp Web**, behind the same messaging port.
 
 [![CI](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/ci.yml/badge.svg)](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/ci.yml)
-![Coverage](https://img.shields.io/badge/coverage-94.8%25%20lines-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-96.3%25%20lines-brightgreen)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-26%20LTS-339933?logo=node.js&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -47,8 +47,8 @@ The image is multi-arch (`linux/amd64` and `linux/arm64`), published to GitHub C
 - **Two channels, one bot.** A `MessagingProvider` port with adapters for the WhatsApp Cloud API (signed webhook + Graph API) and whatsapp-web.js (QR code + reconnect with backoff).
 - **Conversations as data.** Flows are JSON, validated at load time into a typed discriminated union. A broken flow fails on startup, not in the middle of a chat.
 - **Safe by default.** Per-contact ordered queue, rate limiting, HMAC-checked webhooks, anonymized logs that never include phone numbers or message bodies unless you opt in.
-- **Operable.** `/health`, `/ready` and Prometheus `/metrics`, graceful shutdown, Redis-backed sessions, a multi-arch image on GHCR that CI boots and probes.
-- **Tested.** 99 tests over the bot pipeline, both adapters, the flow engine and the HTTP layer.
+- **Operable.** `/health`, `/ready`, Prometheus `/metrics`, a token-protected admin panel, graceful shutdown, Redis-backed sessions, a multi-arch image on GHCR that CI boots and probes.
+- **Tested.** 136 tests over the bot pipeline, both channel adapters, the flow engine, the HTTP layer and the AI adapter, plus integration tests against real Redis and PostgreSQL in CI.
 
 ## Architecture
 
@@ -88,7 +88,9 @@ src/
     config/         Flow loading and validation
     domain/         Message, session, lead and store contracts
     database/       SQL migration runner
-    http/           /health, /ready and provider routes such as the webhook
+    http/           /health, /ready, provider routes, the admin API and panel
+    ai/             AiProvider port and the Claude adapter
+    observability/  Prometheus metrics
     middlewares/    Structured logging and rate limiting
     utils/          Sessions, queues, leads and input validation
 config/flows/       Default JSON conversation
@@ -103,6 +105,7 @@ Design decisions are recorded as ADRs:
 - [ADR 0001 — TypeScript and a discriminated union for flows](docs/adr/0001-typescript-and-discriminated-union-for-flows.md)
 - [ADR 0002 — A messaging port with two providers](docs/adr/0002-messaging-port-with-two-providers.md)
 - [ADR 0003 — PostgreSQL leads with jsonb and plain SQL migrations](docs/adr/0003-postgres-leads-with-jsonb-and-sql-migrations.md)
+- [ADR 0004 — A read-only panel without conversation history](docs/adr/0004-read-only-panel-without-conversation-history.md)
 
 ## Quick start
 
@@ -166,6 +169,19 @@ DATABASE_URL=postgres://bot:bot@127.0.0.1:5432/bot
 ```
 
 Leads keep their origin in columns (`id`, `flow_id`, `contact_id`, `created_at`) and the fields each flow collects in a `jsonb` column, so a new flow needs no schema change. The schema lives in numbered SQL files under [`migrations/`](migrations); the bot applies pending ones on startup, each in a transaction, under an advisory lock. Docker Compose already runs Postgres with this driver, so `docker compose up` creates the table with no manual step. The other drivers are `file` (NDJSON, the default) and `memory`.
+
+### Admin API and panel
+
+![Read-only admin panel with recent leads and contacts waiting for a person](docs/admin-panel.png)
+
+Set `ADMIN_API_TOKEN` (24+ characters, e.g. `openssl rand -hex 32`) and open `http://localhost:3000/admin`. The panel shows recent leads and the contacts currently with a human, refreshing every 15 seconds. It reads a read-only API that you can also call directly:
+
+```bash
+curl -H "Authorization: Bearer $ADMIN_API_TOKEN" "http://localhost:3000/api/leads?limit=20&flow=pousada-serra-verde"
+curl -H "Authorization: Bearer $ADMIN_API_TOKEN" http://localhost:3000/api/handoffs
+```
+
+Without the token both routes answer `401`; without `ADMIN_API_TOKEN` they are not mounted at all. The token is compared in constant time, the page runs under a strict hash-based CSP and renders contact data with `textContent`. Conversation history is deliberately not stored ([ADR 0004](docs/adr/0004-read-only-panel-without-conversation-history.md)). Serve it over HTTPS outside localhost.
 
 ### Metrics
 
@@ -247,7 +263,7 @@ AI_TIMEOUT_SECONDS=20
 
 ## Quality
 
-Measured on 2026-12-21: **99 tests in 18 files**, coverage of **94.8% lines, 92.4% statements, 83.5% branches and 94.0% functions**. CI fails if coverage drops below 90 / 90 / 80 / 90.
+Measured on 2026-12-21: **136 tests in 23 files**, coverage of **96.3% lines, 94.7% statements, 86.6% branches and 95.4% functions**. CI fails if coverage drops below 92 / 92 / 82 / 92. The Redis and PostgreSQL drivers are covered by integration tests that run against service containers in CI (`REDIS_URL`, `DATABASE_URL`) and are skipped locally without them.
 
 Every pull request runs:
 
@@ -269,7 +285,7 @@ npm run audit
 - Redis keeps conversation state across restarts, but WhatsApp Web authentication still lives on a local volume.
 - The Cloud API adapter handles text messages. Media, templates and interactive buttons are not implemented yet.
 
-Next steps, including PostgreSQL leads and an AI reply step, are in the [improvement plan (PT-BR)](docs/PLANO-DE-MELHORIAS.md).
+The roadmap and the reasoning behind each step are in the [improvement plan (PT-BR)](docs/PLANO-DE-MELHORIAS.md).
 
 ## Contributing
 

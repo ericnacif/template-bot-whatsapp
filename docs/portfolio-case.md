@@ -16,7 +16,7 @@ Small businesses answer the same questions over and over and lose requests that 
 
 - Declarative JSON flows: texts and paths change without touching the engine.
 - Collection and validation of name, check-in, check-out and number of guests, including "check-out after check-in".
-- Leads stored as local NDJSON, or in memory for tests.
+- Leads in PostgreSQL with versioned migrations, or in NDJSON and memory for demos and tests.
 - Human handoff that pauses automatic replies for a configurable period.
 - Sessions in memory or Redis, an ordered queue per contact and rate limiting.
 - Two channels behind one messaging port: the official WhatsApp Cloud API (HMAC-signed webhook) and WhatsApp Web.
@@ -67,13 +67,13 @@ npm run audit
 
 ## Trade-offs and limits
 
-JSON makes customization accessible and testable, but it is not a visual editor. NDJSON keeps the demo simple and auditable, but it is not a production database. whatsapp-web.js gives a fast prototype through a QR code; for real operation the same bot runs on the official Cloud API by changing `MESSAGING_PROVIDER`.
+JSON makes customization accessible and testable, but it is not a visual editor. Leads go to PostgreSQL in Docker Compose (NDJSON stays for the zero-setup demo), with the collected fields in `jsonb` so new flows need no migration. whatsapp-web.js gives a fast prototype through a QR code; for real operation the same bot runs on the official Cloud API by changing `MESSAGING_PROVIDER`.
 
 This is a portfolio project and a technical foundation. It does not promise an SLA, compliance or business-critical operation.
 
 ## Next commercial step
 
-A commercial version should add media and templates on the Cloud API, a managed database, an admin panel, authentication and roles, an active AI integration, metrics and alerts, LGPD/GDPR policies and multi-tenant isolation. The next steps are in the [improvement plan (PT-BR)](PLANO-DE-MELHORIAS.md).
+Version 2.5 already ships a published multi-arch image, Prometheus metrics, PostgreSQL leads, an optional AI reply step and a read-only, token-protected panel. A commercial version should still add media and templates on the Cloud API, per-user accounts and roles with an audit log, alerts on top of the metrics, LGPD/GDPR policies (consent, retention, deletion) and multi-tenant isolation. The reasoning behind each step is in the [improvement plan (PT-BR)](PLANO-DE-MELHORIAS.md).
 
 ## Portfolio summary
 
