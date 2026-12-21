@@ -197,11 +197,13 @@ Without the token both routes answer `401`; without `ADMIN_API_TOKEN` they are n
 | `whatsapp_bot_message_processing_seconds`         | histogram | Time from the per-contact queue to the reply             |
 | `whatsapp_bot_process_*`, `whatsapp_bot_nodejs_*` | various   | Node.js process metrics: CPU, memory, event loop lag, GC |
 
-The active handoff gauge reads the session store at scrape time, so it is correct across restarts with Redis. Keep the endpoint on an internal network; a minimal scrape job:
+The active handoff gauge reads the session store at scrape time, so it is correct across restarts with Redis. The endpoint is public by default, as Prometheus usually scrapes over an internal network. Set `METRICS_TOKEN` (24+ characters) to require it as a bearer token:
 
 ```yaml
 scrape_configs:
     - job_name: whatsapp-bot
+      authorization:
+          credentials: <METRICS_TOKEN>
       static_configs:
           - targets: ['bot:3000']
 ```
@@ -285,7 +287,7 @@ npm run audit
 
 - whatsapp-web.js automates WhatsApp Web unofficially and may break or be restricted. Prefer the Cloud API for anything beyond prototypes, and never use either for spam.
 - Leads are personal data. Whatever the driver, they need consent, access control and retention rules; the NDJSON store is for demonstrations only.
-- Redis keeps conversation state across restarts, but WhatsApp Web authentication still lives on a local volume.
+- Redis keeps conversation state, webhook deduplication and the rate limit shared across restarts and instances, but WhatsApp Web authentication still lives on a local volume, so the `wwebjs` channel runs as a single instance.
 - The Cloud API adapter handles text messages. Media, templates and interactive buttons are not implemented yet.
 
 The roadmap and the reasoning behind each step are in the [improvement plan (PT-BR)](docs/PLANO-DE-MELHORIAS.md).

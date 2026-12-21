@@ -12,7 +12,8 @@ import type { HealthStatus, HttpRoute } from './http/server.ts';
 import type { MessagingProvider } from './messaging/provider.ts';
 import { anonymizeUserId, logError, logWarn } from './middlewares/logger.ts';
 import { BotMetrics } from './observability/metrics.ts';
-import { RateLimiter } from './middlewares/rateLimiter.ts';
+import type { RateLimiter } from './middlewares/rateLimiter.ts';
+import { createRateLimiter } from './middlewares/rateLimiter.ts';
 import { errorMessage } from './utils/errors.ts';
 import { KeyedQueue } from './utils/keyedQueue.ts';
 import { createLeadStore } from './utils/leadStore.ts';
@@ -60,10 +61,12 @@ export function createBot(
     const config = overrides.config ?? defaultConfig;
     const sessions = overrides.sessions ?? createSessionStore(config, overrides.redis);
     const leads = overrides.leads ?? createLeadStore(config);
-    const rateLimiter = overrides.rateLimiter ?? new RateLimiter(config.rateLimit);
+    const rateLimiter =
+        overrides.rateLimiter ?? createRateLimiter(config.rateLimit, overrides.redis);
     const metrics =
         overrides.metrics ??
         new BotMetrics({
+            token: config.metrics.token,
             countActiveHandoffs: async () => (await sessions.activeHandoffs(Date.now())).length,
         });
     const router =
@@ -110,7 +113,7 @@ export function createBot(
         if (message.fromMe || message.body.trim() === '') return;
         metrics.messageReceived();
 
-        if (!rateLimiter.allow(message.from)) {
+        if (!(await rateLimiter.allow(message.from))) {
             metrics.messageRateLimited();
             logWarn('rate_limited', { userHash: anonymizeUserId(message.from) });
             await replySafely(message, MESSAGES.rateLimited);

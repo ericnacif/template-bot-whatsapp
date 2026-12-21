@@ -13,7 +13,7 @@ dotenv.config({ quiet: true });
 const config = loadConfig();
 configureLogger(config.logging);
 
-// One Redis client for sessions and webhook deduplication.
+// One Redis client for sessions, webhook deduplication and rate limiting.
 const redis = config.session.driver === 'redis' ? connectRedis(config.session.redisUrl) : undefined;
 const provider = createProvider(config, { redis });
 const bot = createBot(provider, { config, redis });

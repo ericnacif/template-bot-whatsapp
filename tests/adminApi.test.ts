@@ -124,7 +124,7 @@ describe('API de leitura do painel', () => {
                 leads: new MemoryLeadStore(),
                 sessions: new InMemorySessionStore(),
             }),
-        ).toThrow('pelo menos 24 caracteres');
+        ).toThrow('at least 24 characters');
     });
 
     it('só entra nas rotas do bot quando ADMIN_API_TOKEN está definido', () => {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBot } from '../src/bot.ts';
 import type { BotDependencies } from '../src/bot.ts';
 import { loadFlow } from '../src/config/flowLoader.ts';
-import { RateLimiter } from '../src/middlewares/rateLimiter.ts';
+import { InMemoryRateLimiter } from '../src/middlewares/rateLimiter.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
 import { MESSAGES } from '../src/utils/messages.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
@@ -18,7 +18,7 @@ function setup(overrides: Partial<BotDependencies> = {}) {
         flow,
         sessions,
         leads: new MemoryLeadStore(),
-        rateLimiter: new RateLimiter({ windowMs: 60_000, maxMessages: 100 }),
+        rateLimiter: new InMemoryRateLimiter({ windowMs: 60_000, maxMessages: 100 }),
         ...overrides,
     });
     return { bot, provider, sessions };
@@ -48,7 +48,7 @@ describe('createBot', () => {
         const router = vi.fn().mockResolvedValue(undefined);
         const { provider } = setup({
             router,
-            rateLimiter: new RateLimiter({ windowMs: 60_000, maxMessages: 2 }),
+            rateLimiter: new InMemoryRateLimiter({ windowMs: 60_000, maxMessages: 2 }),
         });
         const user = '5511900000003@c.us';
 

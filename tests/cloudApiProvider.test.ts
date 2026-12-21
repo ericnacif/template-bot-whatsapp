@@ -15,7 +15,7 @@ import {
     isValidSignature,
     retryAfterMs,
 } from '../src/messaging/cloudApiProvider.ts';
-import { RateLimiter } from '../src/middlewares/rateLimiter.ts';
+import { InMemoryRateLimiter } from '../src/middlewares/rateLimiter.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 
@@ -56,7 +56,7 @@ describe('CloudApiProvider', () => {
             flow: loadFlow('config/flows/default.json'),
             sessions: new InMemorySessionStore(),
             leads: new MemoryLeadStore(),
-            rateLimiter: new RateLimiter({ windowMs: 1000, maxMessages: 100 }),
+            rateLimiter: new InMemoryRateLimiter({ windowMs: 1000, maxMessages: 100 }),
         });
         await bot.start();
         server = startHttpServer({ port: 0, getStatus: bot.status, routes: provider.routes });

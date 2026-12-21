@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBot } from '../src/bot.ts';
 import { loadFlow } from '../src/config/flowLoader.ts';
 import { closeHttpServer, startHttpServer } from '../src/http/server.ts';
-import { RateLimiter } from '../src/middlewares/rateLimiter.ts';
+import { InMemoryRateLimiter } from '../src/middlewares/rateLimiter.ts';
 import { BotMetrics } from '../src/observability/metrics.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
@@ -25,7 +25,7 @@ function setup() {
         sessions,
         metrics,
         leads: new MemoryLeadStore(),
-        rateLimiter: new RateLimiter({ windowMs: 60_000, maxMessages: 6 }),
+        rateLimiter: new InMemoryRateLimiter({ windowMs: 60_000, maxMessages: 6 }),
     });
     return { bot, provider, metrics };
 }
@@ -121,5 +121,38 @@ describe('métricas Prometheus', () => {
         } finally {
             await closeHttpServer(server);
         }
+    });
+
+    it('requires METRICS_TOKEN as a bearer token when it is set', async () => {
+        const token = 'm'.repeat(32);
+        const metrics = new BotMetrics({
+            countActiveHandoffs: async () => 0,
+            processMetrics: false,
+            token,
+        });
+        const server = startHttpServer({ port: 0, routes: [metrics.route] });
+        await once(server, 'listening');
+        const { port } = server.address() as AddressInfo;
+        const scrape = (headers: Record<string, string> = {}) =>
+            fetch(`http://127.0.0.1:${String(port)}/metrics`, { headers });
+
+        try {
+            const anonymous = await scrape();
+            expect(anonymous.status).toBe(401);
+            expect(anonymous.headers.get('www-authenticate')).toBe('Bearer');
+            expect((await scrape({ authorization: 'Bearer wrong' })).status).toBe(401);
+
+            const authorized = await scrape({ authorization: `Bearer ${token}` });
+            expect(authorized.status).toBe(200);
+            expect(await authorized.text()).toContain('whatsapp_bot_messages_received_total');
+        } finally {
+            await closeHttpServer(server);
+        }
+    });
+
+    it('rejects a METRICS_TOKEN shorter than 24 characters', () => {
+        expect(
+            () => new BotMetrics({ countActiveHandoffs: async () => 0, token: 'short' }),
+        ).toThrow('METRICS_TOKEN must be at least 24 characters long.');
     });
 });

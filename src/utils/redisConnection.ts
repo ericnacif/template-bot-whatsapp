@@ -8,7 +8,7 @@ function createRedisClient(url: string) {
 
 export type RedisClient = ReturnType<typeof createRedisClient>;
 
-/** One Redis client shared by sessions and webhook deduplication. */
+/** One Redis client shared by sessions, webhook deduplication and rate limiting. */
 export interface RedisConnection {
     readonly client: RedisClient;
     /** Resolves once the first connection attempt ends; commands issued earlier are queued. */

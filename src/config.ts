@@ -73,7 +73,7 @@ export function loadConfig(env: Env = process.env) {
         },
         session: {
             ttlMs: int('SESSION_TTL_MINUTES', 30) * 60 * 1000,
-            /** With `redis`, sessions and webhook deduplication share Redis. */
+            /** With `redis`, sessions, webhook deduplication and rate limiting share Redis. */
             driver: enumFromEnv('SESSION_DRIVER', 'memory', ['memory', 'redis'], env),
             redisUrl: string('REDIS_URL', 'redis://127.0.0.1:6379'),
         },
@@ -114,6 +114,10 @@ export function loadConfig(env: Env = process.env) {
         admin: {
             /** Turns on the read API and the panel at /admin. Empty: both are off. */
             apiToken: optional('ADMIN_API_TOKEN'),
+        },
+        metrics: {
+            /** When set, `/metrics` requires `Authorization: Bearer <token>`. Empty: public. */
+            token: optional('METRICS_TOKEN'),
         },
         ai: {
             /** Empty: `ai_reply` steps warn the contact and the flow carries on without AI. */

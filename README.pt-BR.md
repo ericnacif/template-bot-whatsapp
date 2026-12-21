@@ -354,7 +354,7 @@ SESSION_DRIVER=redis
 REDIS_URL=redis://127.0.0.1:6379
 ```
 
-Com Redis, o mesmo cliente também guarda a deduplicação dos webhooks da Cloud API. Os dois drivers usam a mesma interface (`get`/`set`/`reset`/`activeHandoffs`), então os fluxos não mudam. No Redis, os atendimentos humanos ficam também num sorted set, para listar e contar sem varrer as chaves.
+Com Redis, o mesmo cliente também guarda a deduplicação dos webhooks da Cloud API e o rate limit por contato, que passa a valer para todas as instâncias juntas. Os dois drivers usam a mesma interface (`get`/`set`/`reset`/`activeHandoffs`), então os fluxos não mudam. No Redis, os atendimentos humanos ficam também num sorted set, para listar e contar sem varrer as chaves.
 
 ---
 
@@ -394,7 +394,9 @@ Sem o token, as rotas respondem `401`; sem `ADMIN_API_TOKEN`, nem existem. O tok
 | `whatsapp_bot_handoffs_active`             | gauge     | Contatos em atendimento humano, com o bot em silêncio  |
 | `whatsapp_bot_message_processing_seconds`  | histogram | Tempo de processamento, da fila por contato à resposta |
 
-Também saem as métricas padrão do processo Node (CPU, memória, atraso do event loop, GC), com o mesmo prefixo. O gauge de atendimentos lê o store de sessões na hora da coleta, então continua certo depois de um reinício com Redis. Deixe o endpoint numa rede interna.
+Também saem as métricas padrão do processo Node (CPU, memória, atraso do event loop, GC), com o mesmo prefixo. O gauge de atendimentos lê o store de sessões na hora da coleta, então continua certo depois de um reinício com Redis.
+
+Por padrão o endpoint é público, porque o Prometheus costuma coletar numa rede interna. Para exigir um token, defina `METRICS_TOKEN` (24+ caracteres) e configure o job com `authorization: { credentials: <METRICS_TOKEN> }`.
 
 ---
 

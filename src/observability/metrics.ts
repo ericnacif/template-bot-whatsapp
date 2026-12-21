@@ -1,5 +1,7 @@
 import { Counter, Gauge, Histogram, Registry, collectDefaultMetrics } from 'prom-client';
+import { bearerTokenMatcher } from '../http/bearerAuth.ts';
 import type { HttpRoute } from '../http/server.ts';
+import { sendJson } from '../http/server.ts';
 import { logError } from '../middlewares/logger.ts';
 import { errorMessage } from '../utils/errors.ts';
 
@@ -10,6 +12,8 @@ export interface MetricsOptions {
     countActiveHandoffs: () => Promise<number>;
     /** Métricas padrão do processo Node (CPU, memória, event loop). Ligadas por padrão. */
     processMetrics?: boolean;
+    /** `METRICS_TOKEN`: when set, scrapes must send it as a bearer token. */
+    token?: string | undefined;
 }
 
 /**
@@ -29,7 +33,7 @@ export class BotMetrics {
     private readonly leads: Counter<'flow'>;
     private readonly duration: Histogram;
 
-    constructor({ countActiveHandoffs, processMetrics = true }: MetricsOptions) {
+    constructor({ countActiveHandoffs, processMetrics = true, token }: MetricsOptions) {
         const registers = [this.registry];
 
         this.received = new Counter({
@@ -75,10 +79,17 @@ export class BotMetrics {
 
         if (processMetrics) collectDefaultMetrics({ register: this.registry, prefix: PREFIX });
 
+        const isAuthorized =
+            token === undefined ? undefined : bearerTokenMatcher(token, 'METRICS_TOKEN');
         this.route = {
             method: 'GET',
             path: '/metrics',
-            handle: async (_request, response) => {
+            handle: async (request, response) => {
+                if (isAuthorized && !isAuthorized(request)) {
+                    response.setHeader('www-authenticate', 'Bearer');
+                    sendJson(response, 401, { error: 'unauthorized' });
+                    return;
+                }
                 const body = await this.registry.metrics();
                 response.writeHead(200, { 'content-type': this.registry.contentType });
                 response.end(body);
