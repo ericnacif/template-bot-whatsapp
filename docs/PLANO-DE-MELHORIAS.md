@@ -187,6 +187,8 @@ Regras gerais:
 
 ## Fase 2 — extras (12,5 h)
 
+> **Situação em 21/12/2026:** código da fase 2 inteiro em PRs (#34 a #38), um por item, de v2.1.0 a v2.5.0. Fica com o dono do repositório: publicar as releases, que disparam a imagem no GHCR (item 7), e tornar o pacote público na primeira publicação.
+
 Só começa depois da `v2.0.0` publicada.
 
 > Em 21/12/2026 o dono do repositório pediu para seguir com a fase 2 sem esperar a publicação da `v2.0.0`. Os itens saem como PRs em sequência, cada um com a sua versão menor.
@@ -241,7 +243,7 @@ Só começa depois da `v2.0.0` publicada.
 
 > Concluído em 21/12/2026 (v2.4.0). Provedor escolhido: Claude (`claude-opus-5-5` por padrão, trocável por `AI_MODEL`), pelo SDK oficial, com esforço baixo e fallback do lado do servidor em caso de recusa. Cada pergunta é uma chamada sem histórico e sem o telefone do contato. Sem `next`, o node segue respondendo até uma palavra de gatilho; com `next`, responde uma vez. O adaptador é testado com um `fetch` falso. Exemplo executável em `examples/pousada-ia/flow.json`.
 
-### 11. API de leitura com login e painel web simples — 5 h
+### 11. API de leitura com login e painel web simples — 5 h ✅
 
 Depende do item 9.
 
@@ -251,10 +253,12 @@ Depende do item 9.
 
 **Pronto quando:**
 
-- [ ] testes de integração da API: requisição sem token → 401; com token → lista de leads vinda do Postgres;
-- [ ] a página mostra os leads e os atendimentos humanos ativos;
-- [ ] há uma captura de tela do painel no README;
-- [ ] um ADR curto registra por que o histórico de conversas não é armazenado.
+- [x] testes de integração da API: requisição sem token → 401; com token → lista de leads vinda do Postgres;
+- [x] a página mostra os leads e os atendimentos humanos ativos;
+- [x] há uma captura de tela do painel no README;
+- [x] um ADR curto registra por que o histórico de conversas não é armazenado.
+
+> Concluído em 21/12/2026 (v2.5.0). O "login" é um token Bearer (`ADMIN_API_TOKEN`, mínimo de 24 caracteres) comparado em tempo constante; sem ele, API e painel não são montados. O painel é uma página única em `/admin`, sem build nem dependências, com CSP por hash e DOM montado com `textContent`, porque os dados vêm dos contatos. Os atendimentos ativos vêm do `activeHandoffs` criado no item 8. Decisão registrada no ADR 0004.
 
 ---
 

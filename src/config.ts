@@ -92,6 +92,10 @@ export const config = {
         graphApiVersion: stringFromEnv('CLOUD_API_GRAPH_VERSION', 'v26.0'),
         webhookPath: stringFromEnv('CLOUD_API_WEBHOOK_PATH', '/webhook'),
     },
+    admin: {
+        /** Liga a API de leitura e o painel em /admin. Vazio: desligados. */
+        apiToken: optionalEnv('ADMIN_API_TOKEN'),
+    },
     ai: {
         /** Vazia: o passo `ai_reply` avisa o contato e o fluxo segue sem IA. */
         apiKey: optionalEnv('ANTHROPIC_API_KEY'),

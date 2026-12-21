@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [2.5.0] - 2026-12-21
+
+### Adicionado
+
+- API de leitura protegida por token (`ADMIN_API_TOKEN`): `GET /api/leads` (limite e filtro por fluxo) e `GET /api/handoffs`. Token comparado em tempo constante; sem token configurado, as rotas não existem.
+- Painel web em `/admin`, sem dependências nem build: leads recentes e contatos em atendimento humano, atualizados a cada 15 s, com CSP restrita por hash e tema claro e escuro.
+- ADR 0004: painel só de leitura, sem histórico de conversas.
+- Teste de integração da API lendo leads do PostgreSQL.
+
 ## [2.4.0] - 2026-12-21
 
 ### Adicionado

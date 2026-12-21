@@ -7,6 +7,7 @@ import type { IncomingMessage, LeadStore, SessionStore } from './domain/types.ts
 import { createRouter } from './flows/router.ts';
 import type { MessageRouter } from './flows/router.ts';
 import type { Flow } from './flows/types.ts';
+import { createAdminRoutes } from './http/adminApi.ts';
 import type { HealthStatus, HttpRoute } from './http/server.ts';
 import type { MessagingProvider } from './messaging/provider.ts';
 import { anonymizeUserId, logError, logWarn } from './middlewares/logger.ts';
@@ -118,6 +119,11 @@ export function createBot(
 
     provider.onMessage(handle);
 
+    const routes: HttpRoute[] = [metrics.route];
+    if (config.admin.apiToken !== undefined) {
+        routes.push(...createAdminRoutes({ token: config.admin.apiToken, leads, sessions }));
+    }
+
     return {
         start: async () => {
             sweepTimer ??= setInterval(() => {
@@ -143,6 +149,6 @@ export function createBot(
             queueSize: queue.size(),
         }),
 
-        routes: [metrics.route],
+        routes,
     };
 }

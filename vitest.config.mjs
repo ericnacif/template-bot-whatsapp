@@ -18,12 +18,12 @@ export default defineConfig({
                 'src/database/**',
                 'src/**/types.ts',
             ],
-            // Perto do medido em 21/12/2026 (92,4 / 83,5 / 94,0 / 94,8): uma queda real quebra a CI.
+            // Perto do medido em 21/12/2026 (94,7 / 86,6 / 95,4 / 96,3): uma queda real quebra a CI.
             thresholds: {
-                statements: 90,
-                branches: 80,
-                functions: 90,
-                lines: 90,
+                statements: 92,
+                branches: 82,
+                functions: 92,
+                lines: 92,
             },
         },
     },
