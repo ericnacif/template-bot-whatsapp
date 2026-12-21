@@ -110,7 +110,7 @@ jobs:
             - name: Smoke test the simulator
               run: |
                   printf 'oi\n/sair\n' \
-                      | docker run -i --rm template-bot-whatsapp:ci npm run simulate:pousada \
+                      | docker run -i --rm template-bot-whatsapp:ci demo \
                       | tee simulate.log
                   grep -q 'Pousada Serra Verde' simulate.log
 

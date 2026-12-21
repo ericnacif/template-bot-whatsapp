@@ -17,7 +17,9 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 ### Security
 
 - `npm audit --omit=dev` is clean: Puppeteer is overridden to 26 under whatsapp-web.js (dropping `extract-zip`, `proxy-agent` and `basic-ftp`), and `unzipper` and `glob` to fixed versions. CI now fails on high advisories instead of critical only.
-- New `security` workflow: CodeQL, Gitleaks over the full history and dependency review on pull requests, also weekly. The docker job scans the image with Trivy. Third-party actions are pinned to commits.
+- New `security` workflow: CodeQL (`security-extended`) and Gitleaks over the full history, on every push and weekly. The docker job scans the image with Trivy. Third-party actions are pinned to commits.
+- The runtime image no longer ships npm or corepack, which the bot never uses and whose bundled `tar` carried high CVEs. **Breaking:** inside the container, `npm run simulate:pousada` becomes `demo` (and `npm run simulate` becomes `simulate`), e.g. `docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp demo`.
+- `ADMIN_API_TOKEN` and `METRICS_TOKEN` are compared through an HMAC with a per-process random key, instead of a plain SHA-256.
 
 ### Changed
 

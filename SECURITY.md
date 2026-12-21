@@ -12,14 +12,13 @@ Use **Report a vulnerability** in the repository's **Security** tab. Include the
 
 ## What CI checks
 
-| Check             | Where                    | Fails on                                                                    |
-| ----------------- | ------------------------ | --------------------------------------------------------------------------- |
-| `npm audit`       | `ci.yml` › quality       | high or critical advisories in production dependencies                      |
-| Trivy             | `ci.yml` › docker        | fixable high or critical CVEs in the image (OS packages, Chromium included) |
-| CodeQL            | `security.yml`           | `security-extended` findings in the TypeScript code                         |
-| Gitleaks          | `security.yml`           | secrets anywhere in the git history                                         |
-| Dependency review | `security.yml` (on PRs)  | new dependencies with high advisories or GPL/AGPL licenses                  |
-| Dependabot        | `.github/dependabot.yml` | opens weekly update PRs for npm and monthly ones for GitHub Actions         |
+| Check       | Where                    | Fails on                                                                    |
+| ----------- | ------------------------ | --------------------------------------------------------------------------- |
+| `npm audit` | `ci.yml` › quality       | high or critical advisories in production dependencies                      |
+| Trivy       | `ci.yml` › docker        | fixable high or critical CVEs in the image (OS packages, Chromium included) |
+| CodeQL      | `security.yml`           | `security-extended` findings in the TypeScript code                         |
+| Gitleaks    | `security.yml`           | secrets anywhere in the git history                                         |
+| Dependabot  | `.github/dependabot.yml` | opens weekly update PRs for npm and monthly ones for GitHub Actions         |
 
 The security workflow also runs every Monday, so new advisories show up on unchanged code. Third-party actions are pinned to a commit.
 
