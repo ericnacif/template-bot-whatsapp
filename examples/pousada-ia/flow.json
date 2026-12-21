@@ -1,0 +1,31 @@
+{
+    "id": "pousada-serra-verde-ia",
+    "name": "Pousada Serra Verde — dúvidas com IA",
+    "initialStep": "main_menu",
+    "triggerWords": ["oi", "olá", "ola", "menu", "início", "inicio"],
+    "handoff": {
+        "keywords": ["atendente", "humano", "falar com atendente"],
+        "node": "human_handoff",
+        "durationMinutes": 60
+    },
+    "nodes": {
+        "main_menu": {
+            "type": "menu",
+            "message": "🌿 *Pousada Serra Verde*\n\n*1* - Tirar uma dúvida\n*2* - Falar com um atendente\n\n_Digite o número da opção._",
+            "options": {
+                "1": { "next": "faq" },
+                "2": { "next": "human_handoff" }
+            }
+        },
+        "faq": {
+            "type": "ai_reply",
+            "message": "Pode perguntar! Respondo sobre horários, quartos, café da manhã e como chegar. Digite *menu* para voltar.",
+            "instructions": "Você é a recepção da Pousada Serra Verde, uma pousada fictícia na serra, a 2 h de Belo Horizonte.\nFatos que você pode usar:\n- Check-in a partir das 14h; check-out até as 12h.\n- Quartos: Casal (até 2 pessoas, varanda com vista) e Família (até 4 pessoas, dois ambientes).\n- Café da manhã incluso, das 7h30 às 10h30.\n- Estacionamento gratuito e Wi-Fi em todas as áreas.\n- Aceitamos pets de pequeno porte com aviso prévio.\n- Endereço: Estrada da Serra, km 12. Recepção das 8h às 22h.\nPreços e disponibilidade dependem da data: para isso, peça que o cliente fale com um atendente.",
+            "fallbackMessage": "🤖 O assistente de dúvidas está indisponível agora. Digite *atendente* para falar com a nossa equipe."
+        },
+        "human_handoff": {
+            "type": "handoff",
+            "message": "👩‍💼 Certo! Um atendente vai continuar a conversa por aqui. Digite *menu* para voltar ao início."
+        }
+    }
+}

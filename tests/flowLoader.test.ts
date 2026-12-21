@@ -116,7 +116,7 @@ describe('validateFlow', () => {
         [{ start: { type: 'menu', message: 'Menu' } }, /precisa de options/],
         [{ start: { type: 'handoff', message: 'Aguarde', durationMinutes: 0 } }, /número positivo/],
         [{ start: { type: 'message', message: 'Oi', next: 'missing' } }, /não existe/],
-        [{ start: { type: 'ai_reply', message: 'Oi' } }, /type inválido/],
+        [{ start: { type: 'carousel', message: 'Oi' } }, /type inválido/],
     ])('rejeita nodes com campos inválidos (%#)', (nodes, error) => {
         expect(() => validateFlow({ id: 'broken', initialStep: 'start', nodes })).toThrow(error);
     });

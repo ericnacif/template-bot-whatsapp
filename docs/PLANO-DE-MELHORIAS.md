@@ -228,16 +228,18 @@ Só começa depois da `v2.0.0` publicada.
 
 > Concluído em 21/12/2026 (v2.3.0), com `pg` e SQL à mão, sem ORM. Os campos de cada fluxo ficam em `jsonb`; as migrações são arquivos SQL numerados, aplicados na subida com advisory lock e registrados em `schema_migrations`. O `LeadStore` ganhou `list` (base do item 11) e os ganchos `init`/`close`. O job `docker` da CI sobe o Compose e confere a tabela criada. Decisão registrada no ADR 0003. Postgres 18 no Compose e na CI.
 
-### 10. Resposta com IA como tipo de passo do fluxo — 2 h
+### 10. Resposta com IA como tipo de passo do fluxo — 2 h ✅
 
 - Novo tipo de node `ai_reply`, desligado por padrão, com uma interface de provedor de IA e um provedor real (Claude ou OpenAI, escolhido na hora de implementar).
 
 **Pronto quando:**
 
-- [ ] testes usam um provedor falso, sem chamar a API;
-- [ ] com a chave vazia, o bot avisa o usuário e segue o fluxo sem quebrar;
-- [ ] o `flowLoader` valida o novo tipo de node;
-- [ ] o README tem um exemplo de JSON com `ai_reply`.
+- [x] testes usam um provedor falso, sem chamar a API;
+- [x] com a chave vazia, o bot avisa o usuário e segue o fluxo sem quebrar;
+- [x] o `flowLoader` valida o novo tipo de node;
+- [x] o README tem um exemplo de JSON com `ai_reply`.
+
+> Concluído em 21/12/2026 (v2.4.0). Provedor escolhido: Claude (`claude-opus-5-5` por padrão, trocável por `AI_MODEL`), pelo SDK oficial, com esforço baixo e fallback do lado do servidor em caso de recusa. Cada pergunta é uma chamada sem histórico e sem o telefone do contato. Sem `next`, o node segue respondendo até uma palavra de gatilho; com `next`, responde uma vez. O adaptador é testado com um `fetch` falso. Exemplo executável em `examples/pousada-ia/flow.json`.
 
 ### 11. API de leitura com login e painel web simples — 5 h
 

@@ -92,6 +92,12 @@ export const config = {
         graphApiVersion: stringFromEnv('CLOUD_API_GRAPH_VERSION', 'v26.0'),
         webhookPath: stringFromEnv('CLOUD_API_WEBHOOK_PATH', '/webhook'),
     },
+    ai: {
+        /** Vazia: o passo `ai_reply` avisa o contato e o fluxo segue sem IA. */
+        apiKey: optionalEnv('ANTHROPIC_API_KEY'),
+        model: stringFromEnv('AI_MODEL', 'claude-opus-5-5'),
+        timeoutMs: intFromEnv('AI_TIMEOUT_SECONDS', 20) * 1000,
+    },
     reconnect: {
         initialDelayMs: intFromEnv('RECONNECT_INITIAL_SECONDS', 5) * 1000,
         maxDelayMs: intFromEnv('RECONNECT_MAX_SECONDS', 60) * 1000,

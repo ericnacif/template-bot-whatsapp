@@ -44,7 +44,22 @@ export interface SaveLeadNode extends BaseNode {
     next?: string;
 }
 
-export type FlowNode = MenuNode | InputNode | MessageNode | HandoffNode | SaveLeadNode;
+/**
+ * Responde perguntas livres com IA. Ao entrar, envia `message` e espera a pergunta.
+ * Sem `next`, continua respondendo até o contato digitar uma palavra de gatilho;
+ * com `next`, responde uma vez e segue para ele.
+ */
+export interface AiReplyNode extends BaseNode {
+    type: 'ai_reply';
+    /** Contexto e limites passados ao modelo (ex.: dados da empresa, tom, o que não responder). */
+    instructions: string;
+    next?: string;
+    /** Enviada quando a IA está desligada ou falha; o fluxo segue para `next` ou volta a `idle`. */
+    fallbackMessage?: string;
+}
+
+export type FlowNode =
+    MenuNode | InputNode | MessageNode | HandoffNode | SaveLeadNode | AiReplyNode;
 
 export type NodeType = FlowNode['type'];
 
@@ -54,6 +69,7 @@ export const NODE_TYPES = [
     'message',
     'handoff',
     'save_lead',
+    'ai_reply',
 ] as const satisfies readonly NodeType[];
 
 export interface FlowHandoff {

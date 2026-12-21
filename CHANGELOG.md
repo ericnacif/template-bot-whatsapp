@@ -2,6 +2,14 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [2.4.0] - 2026-12-21
+
+### Adicionado
+
+- Node `ai_reply`: responde perguntas livres com o Claude, dentro das `instructions` do node. Sem `ANTHROPIC_API_KEY`, ou se a API falhar, envia o `fallbackMessage` e segue para o `next` sem quebrar a conversa.
+- Porta `AiProvider` e adaptador `ClaudeAiProvider` (`@anthropic-ai/sdk`), com esforço baixo, timeout configurável e fallback do lado do servidor quando o modelo recusa.
+- Variáveis `ANTHROPIC_API_KEY`, `AI_MODEL` e `AI_TIMEOUT_SECONDS`, e o exemplo `examples/pousada-ia/flow.json`.
+
 ## [2.3.0] - 2026-12-21
 
 ### Adicionado
