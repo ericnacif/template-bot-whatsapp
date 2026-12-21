@@ -51,7 +51,7 @@ class RedisSessionStore {
 
     async disconnect() {
         try {
-            await this.client.quit();
+            await this.client.close();
         } catch (error) {
             logError('redis_disconnect_failed', { error: error.message });
         }

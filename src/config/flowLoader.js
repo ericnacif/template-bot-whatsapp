@@ -48,14 +48,18 @@ function loadFlow(filePath) {
     try {
         content = fs.readFileSync(resolvedPath, 'utf8');
     } catch (error) {
-        throw new Error(`Não foi possível carregar o fluxo em ${resolvedPath}: ${error.message}`);
+        throw new Error(`Não foi possível carregar o fluxo em ${resolvedPath}: ${error.message}`, {
+            cause: error,
+        });
     }
 
     try {
         return validateFlow(JSON.parse(content));
     } catch (error) {
         if (error instanceof SyntaxError) {
-            throw new Error(`O fluxo em ${resolvedPath} não contém JSON válido: ${error.message}`);
+            throw new Error(`O fluxo em ${resolvedPath} não contém JSON válido: ${error.message}`, {
+                cause: error,
+            });
         }
         throw error;
     }
