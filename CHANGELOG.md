@@ -2,6 +2,12 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [Unreleased]
+
+### Changed
+
+- The environment is read only in the composition root: `loadConfig(env)` is a pure function and modules receive their settings as arguments.
+
 ## [2.5.0] - 2026-12-21
 
 ### Adicionado
