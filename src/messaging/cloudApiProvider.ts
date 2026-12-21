@@ -12,7 +12,10 @@ import type { MessageHandler, MessagingProvider } from './provider.ts';
 
 const GRAPH_API_URL = 'https://graph.facebook.com';
 const MAX_BODY_BYTES = 1024 * 1024;
-/** Longest wait honoured from a `Retry-After` header, so one reply never stalls a contact. */
+/**
+ * Longest wait honoured from a `Retry-After` header. Meta asking for more means the retry
+ * would fail too, so the send gives up instead of stalling the contact's queue.
+ */
 const MAX_RETRY_AFTER_MS = 30_000;
 
 export interface CloudApiCredentials {
@@ -66,13 +69,13 @@ function isRetryableStatus(status: number): boolean {
     return status === 429 || status >= 500;
 }
 
-/** `Retry-After` in seconds or as an HTTP date, capped; `undefined` when absent or invalid. */
+/** `Retry-After` in seconds or as an HTTP date; `undefined` when absent or invalid. */
 export function retryAfterMs(header: string | null, now = Date.now()): number | undefined {
     if (header === null || header.trim() === '') return undefined;
     const seconds = Number(header);
     const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
     if (!Number.isFinite(ms) || ms < 0) return undefined;
-    return Math.min(ms, MAX_RETRY_AFTER_MS);
+    return ms;
 }
 
 const defaultSleep = (ms: number) =>
@@ -97,6 +100,8 @@ const INTERACTIVE_LIMITS = {
     buttonTitleLength: 20,
     listRows: 10,
     rowTitleLength: 24,
+    buttonIdLength: 256,
+    rowIdLength: 200,
 } as const;
 const LIST_BUTTON_TEXT = 'Ver opções';
 
@@ -109,10 +114,17 @@ export function interactiveMenuPayload(
     choices: readonly MenuChoice[],
 ): Record<string, unknown> | undefined {
     const limits = INTERACTIVE_LIMITS;
-    if (body.length > limits.bodyLength || choices.length === 0) return undefined;
-    const fits = (max: number) => choices.every(({ title }) => title.length <= max);
+    if (body.trim() === '' || body.length > limits.bodyLength || choices.length === 0) {
+        return undefined;
+    }
+    // Meta rejects blank, padded or repeated titles; the plain-text menu has no such limits.
+    const titles = choices.map(({ title }) => title);
+    const clean = titles.every((title) => title !== '' && title.trim() === title);
+    if (!clean || new Set(titles).size !== titles.length) return undefined;
+    const fits = (titleMax: number, idMax: number) =>
+        choices.every(({ id, title }) => title.length <= titleMax && id.length <= idMax);
 
-    if (choices.length <= limits.buttons && fits(limits.buttonTitleLength)) {
+    if (choices.length <= limits.buttons && fits(limits.buttonTitleLength, limits.buttonIdLength)) {
         return {
             type: 'button',
             body: { text: body },
@@ -121,7 +133,7 @@ export function interactiveMenuPayload(
             },
         };
     }
-    if (choices.length <= limits.listRows && fits(limits.rowTitleLength)) {
+    if (choices.length <= limits.listRows && fits(limits.rowTitleLength, limits.rowIdLength)) {
         return {
             type: 'list',
             body: { text: body },
@@ -192,13 +204,14 @@ function readMessage(value: unknown): CloudInboundMessage | undefined {
         body = stringField(value.text, 'body');
     } else if (type === 'interactive' && isRecord(value.interactive)) {
         const { interactive } = value;
-        const reply =
-            interactive.type === 'button_reply' ? interactive.button_reply : interactive.list_reply;
-        body = stringField(reply, 'id');
+        if (interactive.type === 'button_reply') body = stringField(interactive.button_reply, 'id');
+        else if (interactive.type === 'list_reply')
+            body = stringField(interactive.list_reply, 'id');
+        else return { from, id, body: '', unsupportedType: 'interactive' };
     } else if (type === 'button') {
         body = stringField(value.button, 'payload') ?? stringField(value.button, 'text');
-    } else if (type === 'reaction' || type === 'unsupported' || type === 'system') {
-        // Reactions, edits Meta cannot deliver and system notices need no answer.
+    } else if (type === 'reaction' || type === 'system') {
+        // Reactions and system notices (such as a number change) need no answer.
         return undefined;
     } else {
         return { from, id, body: '', unsupportedType: type };
@@ -209,8 +222,9 @@ function readMessage(value: unknown): CloudInboundMessage | undefined {
 /**
  * Reads the messages of a Cloud API webhook payload: texts, taps on reply buttons and list
  * rows (as their id, so a button `1` works like typing `1`) and template quick replies.
- * Media, locations and contacts come back flagged with `unsupportedType`. Delivery statuses
- * and reactions are ignored.
+ * Media, locations, contacts, other interactive replies and the messages Meta itself cannot
+ * represent (`unsupported`) come back flagged with `unsupportedType`. Delivery statuses,
+ * reactions and system notices are ignored.
  */
 export function extractMessages(payload: unknown): CloudInboundMessage[] {
     if (!isRecord(payload) || payload.object !== 'whatsapp_business_account') return [];
@@ -297,20 +311,33 @@ export class CloudApiProvider implements MessagingProvider {
         });
     }
 
-    /** Sends a menu as reply buttons or a list when it fits, as text otherwise. */
+    /**
+     * Sends a menu as reply buttons or a list when it fits, as text otherwise. If Meta rejects
+     * the interactive message (a 4xx), the menu goes out as text, which always lists the options.
+     */
     async sendMenu(to: string, body: string, choices: readonly MenuChoice[]): Promise<void> {
         const interactive = interactiveMenuPayload(body, choices);
         if (!interactive) {
             await this.sendText(to, body);
             return;
         }
-        await this.postMessage({
-            messaging_product: 'whatsapp',
-            recipient_type: 'individual',
-            to,
-            type: 'interactive',
-            interactive,
-        });
+        try {
+            await this.postMessage({
+                messaging_product: 'whatsapp',
+                recipient_type: 'individual',
+                to,
+                type: 'interactive',
+                interactive,
+            });
+        } catch (error) {
+            const rejected =
+                error instanceof GraphApiError &&
+                error.status !== undefined &&
+                !isRetryableStatus(error.status);
+            if (!rejected) throw error;
+            logWarn('interactive_menu_rejected', { status: error.status });
+            await this.sendText(to, body);
+        }
     }
 
     /**
@@ -335,7 +362,11 @@ export class CloudApiProvider implements MessagingProvider {
                     body: JSON.stringify(payload),
                     signal: AbortSignal.timeout(this.retry.timeoutMs),
                 });
-                if (response.ok) return;
+                if (response.ok) {
+                    // Release the connection for keep-alive; the body is not needed.
+                    await response.body?.cancel();
+                    return;
+                }
                 const detail = (await response.text()).slice(0, 300);
                 error = new GraphApiError(
                     `Graph API answered ${String(response.status)}: ${detail}`,
@@ -343,6 +374,7 @@ export class CloudApiProvider implements MessagingProvider {
                 );
                 if (!isRetryableStatus(response.status)) throw error;
                 waitMs = retryAfterMs(response.headers.get('retry-after'));
+                if (waitMs !== undefined && waitMs > MAX_RETRY_AFTER_MS) throw error;
             } catch (caught) {
                 if (caught instanceof GraphApiError) throw caught;
                 error = new GraphApiError(`Graph API request failed: ${errorMessage(caught)}`);
@@ -379,6 +411,12 @@ export class CloudApiProvider implements MessagingProvider {
         request: http.IncomingMessage,
         response: http.ServerResponse,
     ): Promise<void> {
+        // Before start and during shutdown: a 503 makes Meta deliver the event again later,
+        // while a 200 followed by a dropped message would lose it for good.
+        if (!this.running || !this.handler) {
+            sendJson(response, 503, { status: 'not_ready' });
+            return;
+        }
         let rawBody: Buffer;
         try {
             rawBody = await readBody(request, MAX_BODY_BYTES);

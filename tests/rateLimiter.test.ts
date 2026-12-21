@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
     InMemoryRateLimiter,
     RedisRateLimiter,
@@ -6,34 +6,39 @@ import {
 } from '../src/middlewares/rateLimiter.ts';
 import type { RedisConnection } from '../src/utils/redisConnection.ts';
 import { connectRedis } from '../src/utils/redisConnection.ts';
-import { redisDatabaseUrl } from './helpers.ts';
+import { redisDatabaseUrl, unreachableRedisUrl } from './helpers.ts';
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
 
 describe('InMemoryRateLimiter', () => {
     it('allows messages within the limit', async () => {
         const limiter = new InMemoryRateLimiter({ windowMs: 1000, maxMessages: 3 });
-        expect(await limiter.allow('u1')).toBe(true);
-        expect(await limiter.allow('u1')).toBe(true);
-        expect(await limiter.allow('u1')).toBe(true);
+        expect(await limiter.consume('u1')).toBe('allowed');
+        expect(await limiter.consume('u1')).toBe('allowed');
+        expect(await limiter.consume('u1')).toBe('allowed');
     });
 
-    it('blocks once the limit is exceeded within the window', async () => {
+    it('reports the first attempt over the limit apart from the ones after it', async () => {
         const limiter = new InMemoryRateLimiter({ windowMs: 1000, maxMessages: 2 });
-        expect(await limiter.allow('u1')).toBe(true);
-        expect(await limiter.allow('u1')).toBe(true);
-        expect(await limiter.allow('u1')).toBe(false);
+        expect(await limiter.consume('u1')).toBe('allowed');
+        expect(await limiter.consume('u1')).toBe('allowed');
+        expect(await limiter.consume('u1')).toBe('limited');
+        expect(await limiter.consume('u1')).toBe('still_limited');
     });
 
     it('keeps a separate limit per contact', async () => {
         const limiter = new InMemoryRateLimiter({ windowMs: 1000, maxMessages: 1 });
-        expect(await limiter.allow('u1')).toBe(true);
-        expect(await limiter.allow('u2')).toBe(true);
-        expect(await limiter.allow('u1')).toBe(false);
+        expect(await limiter.consume('u1')).toBe('allowed');
+        expect(await limiter.consume('u2')).toBe('allowed');
+        expect(await limiter.consume('u1')).toBe('limited');
     });
 
     it('sweeps contacts with no recent activity', async () => {
         // With a negative window, every hit is already old.
         const limiter = new InMemoryRateLimiter({ windowMs: -1, maxMessages: 5 });
-        await limiter.allow('u1');
+        await limiter.consume('u1');
         expect(limiter.hits.has('u1')).toBe(true);
         limiter.sweep();
         expect(limiter.hits.has('u1')).toBe(false);
@@ -51,24 +56,34 @@ describe('createRateLimiter', () => {
 });
 
 describe('RedisRateLimiter', () => {
-    it('lets the message through when Redis fails', async () => {
+    it('lets the message through when a command fails', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const broken = {
             ready: Promise.resolve(),
             client: {
-                multi: () => {
-                    throw new Error('ECONNREFUSED');
-                },
+                eval: () => Promise.reject(new Error('ECONNREFUSED')),
             },
         } as unknown as RedisConnection;
 
         const limiter = new RedisRateLimiter(broken, { windowMs: 1000, maxMessages: 1 });
-        expect(await limiter.allow('u1')).toBe(true);
-        vi.restoreAllMocks();
+        expect(await limiter.consume('u1')).toBe('allowed');
+    });
+
+    it('lets the message through at once when Redis was never reachable', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const redis = connectRedis(unreachableRedisUrl());
+        try {
+            const limiter = new RedisRateLimiter(redis, { windowMs: 1000, maxMessages: 1 });
+            expect(await limiter.consume('u1')).toBe('allowed');
+            expect(await limiter.consume('u1')).toBe('allowed');
+        } finally {
+            await redis.close();
+        }
     });
 });
 
-// Database 2, so the session store tests (which flush database 0) cannot interfere.
+// Database 2, so the session store tests cannot interfere.
 const url = process.env.REDIS_URL && redisDatabaseUrl(process.env.REDIS_URL, 2);
 
 describe.skipIf(!url)('RedisRateLimiter (integration)', () => {
@@ -89,19 +104,21 @@ describe.skipIf(!url)('RedisRateLimiter (integration)', () => {
         const first = new RedisRateLimiter(redis, options);
         const second = new RedisRateLimiter(redis, options);
 
-        expect(await first.allow(contact)).toBe(true);
-        expect(await second.allow(contact)).toBe(true);
-        expect(await first.allow(contact)).toBe(false);
+        expect(await first.consume(contact)).toBe('allowed');
+        expect(await second.consume(contact)).toBe('allowed');
+        expect(await first.consume(contact)).toBe('limited');
+        expect(await second.consume(contact)).toBe('still_limited');
         expect(await redis.client.pTTL(`ratelimit:${contact}`)).toBeGreaterThan(0);
     });
 
     it('forgets hits older than the window', async () => {
         const contact = `contact-old-${String(Date.now())}`;
-        const limiter = new RedisRateLimiter(redis, { windowMs: 50, maxMessages: 1 });
+        // A window long enough that two back-to-back calls never straddle it on a slow runner.
+        const limiter = new RedisRateLimiter(redis, { windowMs: 500, maxMessages: 1 });
 
-        expect(await limiter.allow(contact)).toBe(true);
-        expect(await limiter.allow(contact)).toBe(false);
-        await new Promise((resolve) => setTimeout(resolve, 80));
-        expect(await limiter.allow(contact)).toBe(true);
+        expect(await limiter.consume(contact)).toBe('allowed');
+        expect(await limiter.consume(contact)).toBe('limited');
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        expect(await limiter.consume(contact)).toBe('allowed');
     });
 });

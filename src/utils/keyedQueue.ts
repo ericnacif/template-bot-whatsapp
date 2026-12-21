@@ -18,6 +18,13 @@ export class KeyedQueue {
         });
     }
 
+    /** Resolves once every queued task has settled, including tasks added meanwhile. */
+    async idle(): Promise<void> {
+        while (this.pending.size > 0) {
+            await Promise.allSettled([...this.pending.values()]);
+        }
+    }
+
     size(): number {
         return this.pending.size;
     }

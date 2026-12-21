@@ -1,8 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { InMemoryDeduplicator, RedisDeduplicator } from '../src/messaging/deduplicator.ts';
 import type { RedisConnection } from '../src/utils/redisConnection.ts';
 import { connectRedis } from '../src/utils/redisConnection.ts';
-import { redisDatabaseUrl } from './helpers.ts';
+import { redisDatabaseUrl, unreachableRedisUrl } from './helpers.ts';
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
 
 describe('InMemoryDeduplicator', () => {
     it('claims an id once and forgets the oldest past the limit', async () => {
@@ -25,11 +29,22 @@ describe('RedisDeduplicator', () => {
         } as unknown as RedisConnection;
 
         expect(await new RedisDeduplicator(broken).claim('wamid.1')).toBe(true);
-        vi.restoreAllMocks();
+    });
+
+    it('processes the message at once when Redis was never reachable', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const redis = connectRedis(unreachableRedisUrl());
+        try {
+            expect(await new RedisDeduplicator(redis).claim('wamid.2')).toBe(true);
+            expect(redis.isReady()).toBe(false);
+        } finally {
+            await redis.close();
+        }
     });
 });
 
-// Database 1, so the session store tests (which flush database 0) cannot interfere.
+// Database 1, so the session store tests cannot interfere.
 const url = process.env.REDIS_URL && redisDatabaseUrl(process.env.REDIS_URL, 1);
 
 describe.skipIf(!url)('RedisDeduplicator (integration)', () => {

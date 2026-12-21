@@ -56,4 +56,21 @@ describe('KeyedQueue', () => {
         await expect(failure).rejects.toThrow('falha esperada');
         await expect(success).resolves.toBe('ok');
     });
+
+    it('resolves idle() after every task, including ones queued meanwhile', async () => {
+        const queue = new KeyedQueue();
+        const done: string[] = [];
+        void queue.enqueue('a', async () => {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            done.push('a');
+            void queue.enqueue('b', () => {
+                done.push('b');
+            });
+        });
+
+        await queue.idle();
+
+        expect(done).toEqual(['a', 'b']);
+        expect(queue.size()).toBe(0);
+    });
 });

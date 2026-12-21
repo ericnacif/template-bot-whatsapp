@@ -25,7 +25,7 @@ export class FakeProvider implements MessagingProvider {
     }
 
     deliver(message: IncomingMessage): Promise<void> {
-        if (!this.handler) throw new Error('Nenhum handler registrado.');
+        if (!this.handler) throw new Error('No handler registered.');
         return this.handler(message);
     }
 }

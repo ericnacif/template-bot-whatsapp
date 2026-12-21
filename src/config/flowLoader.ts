@@ -66,7 +66,11 @@ function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode
             if (!isObject(raw.options) || Object.keys(raw.options).length === 0) {
                 throw new Error(`${owner} is a menu and needs options.`);
             }
+            if (message.trim() === '') {
+                throw new Error(`${owner} is a menu and needs a non-empty message.`);
+            }
             const options: Record<string, MenuOption> = {};
+            const labels = new Set<string>();
             for (const [key, option] of Object.entries(raw.options)) {
                 const next = isObject(option) ? option.next : undefined;
                 if (!isNonEmptyString(next) || !nodeIds.has(next)) {
@@ -77,11 +81,19 @@ function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode
                 const label = isObject(option) ? option.label : undefined;
                 if (
                     label !== undefined &&
-                    (!isNonEmptyString(label) || label.length > MAX_LABEL_LENGTH)
+                    (!isNonEmptyString(label) ||
+                        label.trim() !== label ||
+                        label.length > MAX_LABEL_LENGTH)
                 ) {
                     throw new Error(
-                        `${owner}: the label of option "${key}" must be text of 1 to ${String(MAX_LABEL_LENGTH)} characters.`,
+                        `${owner}: the label of option "${key}" must be text of 1 to ${String(MAX_LABEL_LENGTH)} characters, without leading or trailing spaces.`,
                     );
+                }
+                if (label !== undefined) {
+                    if (labels.has(label)) {
+                        throw new Error(`${owner}: the label "${label}" is used by two options.`);
+                    }
+                    labels.add(label);
                 }
                 options[key] = label === undefined ? { next } : { next, label };
             }

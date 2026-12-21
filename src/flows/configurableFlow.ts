@@ -188,7 +188,7 @@ export async function configurableFlow(
     const node = flow.nodes[session.step];
 
     if (node?.type === 'menu') {
-        const option = node.options[body];
+        const option = Object.hasOwn(node.options, body) ? node.options[body] : undefined;
         if (!option) return message.reply(node.invalidMessage ?? MESSAGES.invalidOption);
         return enterNode(option.next, context);
     }

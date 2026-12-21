@@ -21,13 +21,20 @@ export function stringFromEnv(name: string, fallback: string, env: Env = process
 export function intFromEnv(
     name: string,
     fallback: number,
-    { min = 1, env = process.env }: { min?: number; env?: Env } = {},
+    {
+        min = 1,
+        max = Number.MAX_SAFE_INTEGER,
+        env = process.env,
+    }: { min?: number; max?: number; env?: Env } = {},
 ): number {
     const raw = optionalEnv(name, env);
     if (raw === undefined) return fallback;
     const parsed = Number.parseInt(raw, 10);
     if (!/^\d+$/.test(raw) || Number.isNaN(parsed) || parsed < min) {
-        throw new Error(`${name} must be an integer greater than or equal to ${min}.`);
+        throw new Error(`${name} must be an integer greater than or equal to ${String(min)}.`);
+    }
+    if (parsed > max) {
+        throw new Error(`${name} must be an integer less than or equal to ${String(max)}.`);
     }
     return parsed;
 }
@@ -94,7 +101,10 @@ export function loadConfig(env: Env = process.env) {
         },
         http: {
             /** Port for /health, /ready, /metrics, the webhook and the panel. HEALTH_PORT is the old name. */
-            port: int('HTTP_PORT', int('HEALTH_PORT', 3000, 0), 0),
+            port:
+                optional('HTTP_PORT') === undefined
+                    ? intFromEnv('HEALTH_PORT', 3000, { min: 0, max: 65_535, env })
+                    : intFromEnv('HTTP_PORT', 3000, { min: 0, max: 65_535, env }),
         },
         messaging: {
             provider: enumFromEnv('MESSAGING_PROVIDER', 'wwebjs', ['wwebjs', 'cloud'], env),

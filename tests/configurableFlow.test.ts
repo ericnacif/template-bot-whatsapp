@@ -115,6 +115,17 @@ describe('configurableFlow — guesthouse example', () => {
         const invalid = await send('99', user, dependencies);
         expect(invalid.reply).toHaveBeenCalledWith(expect.stringContaining('Opção inválida'));
     });
+
+    it('treats object property names as invalid options, not as menu entries', async () => {
+        const dependencies = setup();
+        const user = '5511999990006@c.us';
+        await send('menu', user, dependencies);
+
+        for (const name of ['constructor', 'toString', '__proto__']) {
+            const invalid = await send(name, user, dependencies);
+            expect(invalid.reply).toHaveBeenCalledWith(expect.stringContaining('Opção inválida'));
+        }
+    });
 });
 
 describe('configurableFlow — interactive menus and unsupported messages', () => {

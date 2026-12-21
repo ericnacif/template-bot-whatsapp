@@ -26,6 +26,26 @@ describe('health server', () => {
         }
     });
 
+    it('reports a channel that is up while Redis is down as not ready', async () => {
+        const server = startHttpServer({
+            port: 0,
+            getStatus: () => ({ ready: false, channelReady: true, redis: 'disconnected' }),
+        });
+        await once(server, 'listening');
+        const { port } = server.address() as AddressInfo;
+
+        try {
+            const response = await fetch(`http://127.0.0.1:${String(port)}/ready`);
+            expect(response.status).toBe(503);
+            expect(await response.json()).toMatchObject({
+                whatsapp: 'connected',
+                redis: 'disconnected',
+            });
+        } finally {
+            await closeHttpServer(server);
+        }
+    });
+
     it('answers 404 for unknown routes', async () => {
         const server = startHttpServer({ port: 0 });
         await once(server, 'listening');

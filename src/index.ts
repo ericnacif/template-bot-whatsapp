@@ -26,9 +26,11 @@ const server = startHttpServer({
 async function shutdown(signal: NodeJS.Signals): Promise<void> {
     logWarn('shutting_down', { signal });
     try {
+        // Stop taking webhooks first (Meta retries them later), then finish queued messages,
+        // then close the channel and the stores.
+        await closeHttpServer(server);
         await bot.stop();
         await redis?.close();
-        await closeHttpServer(server);
     } catch (error) {
         logError('shutdown_failed', { error: errorMessage(error) });
     } finally {

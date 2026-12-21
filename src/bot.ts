@@ -22,6 +22,8 @@ import type { RedisConnection } from './utils/redisConnection.ts';
 import { createSessionStore } from './utils/sessionStore.ts';
 
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+/** How long `stop()` waits for messages already in the queue before closing the stores. */
+const DEFAULT_DRAIN_TIMEOUT_MS = 8000;
 
 /** Everything is optional: whatever is not given is built from the configuration. */
 export interface BotDependencies {
@@ -36,6 +38,8 @@ export interface BotDependencies {
     ai: AiProvider | undefined;
     /** Shared Redis client, used by the Redis drivers instead of opening their own. */
     redis: RedisConnection | undefined;
+    /** How long `stop()` waits for queued messages; defaults to 8 seconds. */
+    drainTimeoutMs: number;
 }
 
 export interface Bot {
@@ -51,8 +55,8 @@ export interface Bot {
  *
  * Each message goes through: filter → rate limit → per-contact queue → router →
  * error reply, if anything fails. Channel-specific filters (groups, status)
- * live in the adapter. Messages from the same contact are processed
- * em ordem; contatos diferentes, em paralelo.
+ * live in the adapter. Messages from the same contact are processed in order;
+ * different contacts, in parallel.
  */
 export function createBot(
     provider: MessagingProvider,
@@ -114,10 +118,12 @@ export function createBot(
         if (message.fromMe || empty) return;
         metrics.messageReceived();
 
-        if (!(await rateLimiter.allow(message.from))) {
+        const verdict = await rateLimiter.consume(message.from);
+        if (verdict !== 'allowed') {
             metrics.messageRateLimited();
             logWarn('rate_limited', { userHash: anonymizeUserId(message.from) });
-            await replySafely(message, MESSAGES.rateLimited);
+            // One notice per burst: answering every extra message would feed the flood.
+            if (verdict === 'limited') await replySafely(message, MESSAGES.rateLimited);
             return;
         }
 
@@ -145,16 +151,34 @@ export function createBot(
         stop: async () => {
             if (sweepTimer) clearInterval(sweepTimer);
             sweepTimer = null;
+            // Finish what contacts are waiting for before the stores go away, within a limit.
+            const drainTimeoutMs = overrides.drainTimeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
+            let drainTimer: NodeJS.Timeout | undefined;
+            const drained = await Promise.race([
+                queue.idle().then(() => true),
+                new Promise<boolean>((resolve) => {
+                    drainTimer = setTimeout(() => resolve(false), drainTimeoutMs);
+                }),
+            ]);
+            clearTimeout(drainTimer);
+            if (!drained) logWarn('shutdown_drain_timeout', { queueSize: queue.size() });
             await provider.stop();
             await sessions.disconnect?.();
             await leads.close?.();
         },
 
-        status: () => ({
-            ready: provider.isReady(),
-            provider: provider.name,
-            queueSize: queue.size(),
-        }),
+        status: () => {
+            const channelReady = provider.isReady();
+            const redis = overrides.redis;
+            const redisReady = redis?.isReady() ?? true;
+            return {
+                ready: channelReady && redisReady,
+                provider: provider.name,
+                channelReady,
+                ...(redis ? { redis: redisReady ? 'connected' : 'disconnected' } : {}),
+                queueSize: queue.size(),
+            } satisfies HealthStatus;
+        },
 
         routes,
     };

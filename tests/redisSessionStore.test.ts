@@ -2,9 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createClient } from 'redis';
 import { connectRedis } from '../src/utils/redisConnection.ts';
 import { RedisSessionStore } from '../src/utils/redisSessionStore.ts';
+import { redisDatabaseUrl } from './helpers.ts';
 
 // Integration test: runs when REDIS_URL points to a disposable Redis (CI starts one).
-const url = process.env.REDIS_URL;
+// Database 0 is flushed between tests; deduplication and rate limiting use 1 and 2.
+const url = process.env.REDIS_URL && redisDatabaseUrl(process.env.REDIS_URL, 0);
 
 describe.skipIf(!url)('RedisSessionStore (integration)', () => {
     let store: RedisSessionStore;

@@ -4,9 +4,14 @@ import { defaultConfig } from '../config.ts';
 import { logError, logInfo } from '../middlewares/logger.ts';
 
 export interface HealthStatus {
+    /** Whether the bot can serve messages: channel connected and, if used, Redis reachable. */
     ready: boolean;
     /** Messaging channel in use (e.g. `wwebjs`, `cloud`). */
     provider?: string;
+    /** Whether the messaging channel itself is connected; defaults to `ready`. */
+    channelReady?: boolean;
+    /** Redis state, when the bot uses it. */
+    redis?: 'connected' | 'disconnected';
     queueSize?: number;
 }
 
@@ -27,8 +32,10 @@ export interface HttpServerOptions {
  * The bot's HTTP server.
  *
  * - `/health` answers whether the process is alive (liveness).
- * - `/ready` answers whether the messaging channel is connected (readiness).
- * - Extra routes come from the provider, such as the Cloud API webhook.
+ * - `/ready` answers whether the bot can serve messages (readiness): the messaging channel is
+ *   connected and, when used, Redis is reachable.
+ * - Extra routes come from the caller: the provider's (such as the Cloud API webhook) and the
+ *   bot's (`/metrics` and the admin API).
  */
 export function startHttpServer({
     port = defaultConfig.http.port,
@@ -57,7 +64,8 @@ export function startHttpServer({
             sendJson(response, status.ready ? 200 : 503, {
                 status: status.ready ? 'ready' : 'not_ready',
                 provider: status.provider,
-                whatsapp: status.ready ? 'connected' : 'disconnected',
+                whatsapp: (status.channelReady ?? status.ready) ? 'connected' : 'disconnected',
+                ...(status.redis ? { redis: status.redis } : {}),
                 queueSize: status.queueSize ?? 0,
             });
         } else {

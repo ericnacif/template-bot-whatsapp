@@ -7,15 +7,25 @@ import type { RedisConnection } from '../utils/redisConnection.ts';
  * Per-contact sliding-window rate limit, so one person cannot fire flows in a loop (flood).
  */
 export interface RateLimiter {
-    /** Records an attempt and tells whether the contact is still within the limit. */
-    allow(userId: string): Promise<boolean>;
+    /**
+     * Records an attempt. `limited` is the first one over the limit in the current window
+     * (worth a notice); `still_limited` the ones after it.
+     */
+    consume(userId: string): Promise<RateLimitVerdict>;
     /** Drops contacts with no recent activity. A no-op where the store expires keys itself. */
     sweep(): void;
 }
 
+export type RateLimitVerdict = 'allowed' | 'limited' | 'still_limited';
+
 export interface RateLimitOptions {
     windowMs: number;
     maxMessages: number;
+}
+
+function verdict(attempts: number, maxMessages: number): RateLimitVerdict {
+    if (attempts <= maxMessages) return 'allowed';
+    return attempts === maxMessages + 1 ? 'limited' : 'still_limited';
 }
 
 /** Counts in this process only. With several instances, each one would count separately. */
@@ -29,7 +39,7 @@ export class InMemoryRateLimiter implements RateLimiter {
         this.maxMessages = maxMessages;
     }
 
-    async allow(userId: string): Promise<boolean> {
+    async consume(userId: string): Promise<RateLimitVerdict> {
         const now = Date.now();
         const windowStart = now - this.windowMs;
 
@@ -37,7 +47,7 @@ export class InMemoryRateLimiter implements RateLimiter {
         recent.push(now);
         this.hits.set(userId, recent);
 
-        return recent.length <= this.maxMessages;
+        return verdict(recent.length, this.maxMessages);
     }
 
     sweep(): void {
@@ -54,8 +64,22 @@ export class InMemoryRateLimiter implements RateLimiter {
 }
 
 /**
- * The same sliding window in a Redis sorted set per contact (score = timestamp), updated in
- * one MULTI, so every instance shares the count. Keys expire with the window.
+ * Trims the window, records the attempt and counts it in one round trip. The clock is
+ * Redis's own (`TIME`), so instances with skewed clocks still agree on the window.
+ */
+const SLIDING_WINDOW_SCRIPT = `
+local time = redis.call('TIME')
+local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+local window = tonumber(ARGV[1])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
+redis.call('ZADD', KEYS[1], now, now .. '-' .. ARGV[2])
+redis.call('PEXPIRE', KEYS[1], window)
+return redis.call('ZCARD', KEYS[1])
+`;
+
+/**
+ * The same sliding window in a Redis sorted set per contact (score = timestamp), so every
+ * instance shares the count. Keys expire with the window.
  *
  * If Redis fails the message is allowed: the limit protects against floods, and turning it
  * into an outage for every customer would be worse.
@@ -71,22 +95,17 @@ export class RedisRateLimiter implements RateLimiter {
         this.maxMessages = maxMessages;
     }
 
-    async allow(userId: string): Promise<boolean> {
-        const key = `ratelimit:${userId}`;
-        const now = Date.now();
+    async consume(userId: string): Promise<RateLimitVerdict> {
         try {
             await this.redis.ready;
-            const [, , count] = await this.redis.client
-                .multi()
-                .zRemRangeByScore(key, '-inf', now - this.windowMs)
-                .zAdd(key, { score: now, value: `${String(now)}-${crypto.randomUUID()}` })
-                .zCard(key)
-                .pExpire(key, this.windowMs)
-                .exec();
-            return Number(count) <= this.maxMessages;
+            const count = await this.redis.client.eval(SLIDING_WINDOW_SCRIPT, {
+                keys: [`ratelimit:${userId}`],
+                arguments: [String(this.windowMs), crypto.randomUUID()],
+            });
+            return verdict(Number(count), this.maxMessages);
         } catch (error) {
             logWarn('rate_limit_unavailable', { error: errorMessage(error) });
-            return true;
+            return 'allowed';
         }
     }
 

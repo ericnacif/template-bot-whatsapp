@@ -150,6 +150,28 @@ describe('validateFlow', () => {
         expect(() => validateFlow(flowWith('x'.repeat(25)))).toThrow('label of option "1"');
         expect(() => validateFlow(flowWith(''))).toThrow('label of option "1"');
         expect(() => validateFlow(flowWith(3))).toThrow('label of option "1"');
+        expect(() => validateFlow(flowWith(' padded'))).toThrow('without leading or trailing');
+    });
+
+    it('rejects repeated labels and a blank menu message, which Meta would refuse', () => {
+        const menu = (message: string, labels: string[]) => ({
+            id: 'f',
+            initialStep: 'menu',
+            nodes: {
+                menu: {
+                    type: 'menu',
+                    message,
+                    options: Object.fromEntries(
+                        labels.map((label, index) => [String(index + 1), { next: 'menu', label }]),
+                    ),
+                },
+            },
+        });
+
+        expect(() => validateFlow(menu('m', ['Preços', 'Preços']))).toThrow(
+            'the label "Preços" is used by two options',
+        );
+        expect(() => validateFlow(menu('  ', ['A']))).toThrow('needs a non-empty message');
     });
 
     it('reads messages.unsupported', () => {

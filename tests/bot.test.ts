@@ -5,6 +5,7 @@ import { loadFlow } from '../src/config/flowLoader.ts';
 import { InMemoryRateLimiter } from '../src/middlewares/rateLimiter.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
 import { MESSAGES } from '../src/utils/messages.ts';
+import type { RedisConnection } from '../src/utils/redisConnection.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 import { FakeProvider } from './fakeProvider.ts';
 import { makeMessage } from './helpers.ts';
@@ -59,6 +60,12 @@ describe('createBot', () => {
 
         expect(router).toHaveBeenCalledTimes(2);
         expect(blocked.reply).toHaveBeenCalledWith(MESSAGES.rateLimited);
+
+        // Only the first blocked message gets the notice; the rest of the burst gets nothing.
+        const again = makeMessage('4', user);
+        await provider.deliver(again);
+        expect(again.reply).not.toHaveBeenCalled();
+        expect(router).toHaveBeenCalledTimes(2);
     });
 
     it('processes messages from the same contact in arrival order', async () => {
@@ -134,6 +141,66 @@ describe('createBot', () => {
         expect(provider.stopped).toBe(true);
         expect(disconnect).toHaveBeenCalledOnce();
         expect(bot.status().ready).toBe(false);
+    });
+
+    it('reports Redis in the status and is not ready while it is down', async () => {
+        let redisUp = false;
+        const redis = { isReady: () => redisUp } as unknown as RedisConnection;
+        const { bot } = setup({ redis });
+        await bot.start();
+
+        expect(bot.status()).toMatchObject({
+            ready: false,
+            channelReady: true,
+            redis: 'disconnected',
+        });
+        redisUp = true;
+        expect(bot.status()).toMatchObject({ ready: true, redis: 'connected' });
+        await bot.stop();
+    });
+
+    it('finishes queued messages before closing the channel and the stores', async () => {
+        const events: string[] = [];
+        let release: () => void = () => undefined;
+        const router = vi.fn(async () => {
+            await new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            events.push('message done');
+        });
+        const { bot, provider } = setup({ router });
+        vi.spyOn(provider, 'stop').mockImplementation(async () => {
+            events.push('provider.stop');
+        });
+        await bot.start();
+
+        const delivery = provider.deliver(makeMessage('oi', '5511900000007@c.us'));
+        await vi.waitFor(() => {
+            expect(router).toHaveBeenCalled();
+        });
+        const stopping = bot.stop();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        release();
+        await Promise.all([delivery, stopping]);
+
+        expect(events).toEqual(['message done', 'provider.stop']);
+    });
+
+    it('stops waiting for the queue after the drain timeout', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const router = vi.fn(() => new Promise<void>(() => undefined));
+        const { bot, provider } = setup({ router, drainTimeoutMs: 10 });
+        await bot.start();
+
+        void provider.deliver(makeMessage('oi', '5511900000008@c.us'));
+        await vi.waitFor(() => {
+            expect(router).toHaveBeenCalled();
+        });
+        await bot.stop();
+
+        expect(provider.stopped).toBe(true);
+        expect(String(warn.mock.calls.at(-1)?.[0])).toContain('shutdown_drain_timeout');
+        warn.mockRestore();
     });
 
     it('prepares the lead store before the channel and closes it on stop', async () => {

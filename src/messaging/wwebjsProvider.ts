@@ -6,13 +6,45 @@ import { logError, logInfo, logWarn } from '../middlewares/logger.ts';
 import { errorMessage } from '../utils/errors.ts';
 import { shouldIgnore } from '../utils/messageFilter.ts';
 import type { MessageHandler, MessagingProvider } from './provider.ts';
+import { installPuppeteerCompat } from './puppeteerCompat.ts';
+
+/** A whatsapp-web.js message: the bot's fields plus its `type` (`chat` for text). */
+export type WwebjsMessage = IncomingMessage & { readonly type?: string };
+
+/** Message types a person sends that the bot cannot read; they get the unsupported notice. */
+const UNSUPPORTED_TYPES = new Set([
+    'image',
+    'video',
+    'audio',
+    'ptt',
+    'document',
+    'sticker',
+    'location',
+    'vcard',
+    'multi_vcard',
+    'poll_creation',
+]);
+
+/** Media (even with a caption) is flagged like on the Cloud API, so a caption is not a choice. */
+function toIncoming(message: WwebjsMessage): IncomingMessage {
+    if (message.type === undefined || !UNSUPPORTED_TYPES.has(message.type)) return message;
+    return {
+        from: message.from,
+        body: '',
+        unsupportedType: message.type,
+        ...(message.fromMe === undefined ? {} : { fromMe: message.fromMe }),
+        ...(message.isStatus === undefined ? {} : { isStatus: message.isStatus }),
+        ...(message.broadcast === undefined ? {} : { broadcast: message.broadcast }),
+        reply: (text) => message.reply(text),
+    };
+}
 
 /** The part of whatsapp-web.js's `Client` the adapter uses; lets tests run without a browser. */
 export interface WwebjsClient {
     on(event: 'qr', listener: (qr: string) => void): unknown;
     on(event: 'ready' | 'auth_failure', listener: () => void): unknown;
     on(event: 'disconnected', listener: (reason: string) => void): unknown;
-    on(event: 'message', listener: (message: IncomingMessage) => void): unknown;
+    on(event: 'message', listener: (message: WwebjsMessage) => void): unknown;
     initialize(): Promise<void>;
     destroy(): Promise<void>;
 }
@@ -26,6 +58,7 @@ export interface WwebjsProviderOptions {
 }
 
 function createDefaultClient(browserPath: string | undefined): WwebjsClient {
+    installPuppeteerCompat();
     return new wwebjs.Client({
         authStrategy: new wwebjs.LocalAuth(),
         puppeteer: {
@@ -114,7 +147,8 @@ export class WwebjsProvider implements MessagingProvider {
         });
 
         // Groups, status updates, channels and our own messages are not customer conversations.
-        this.client.on('message', (message) => {
+        this.client.on('message', (raw) => {
+            const message = toIncoming(raw);
             if (shouldIgnore(message)) return;
             void this.handler?.(message);
         });

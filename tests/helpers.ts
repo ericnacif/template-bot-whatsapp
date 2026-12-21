@@ -20,3 +20,8 @@ export function redisDatabaseUrl(url: string, database: number): string {
     parsed.pathname = `/${String(database)}`;
     return parsed.toString();
 }
+
+/** A Redis URL nothing listens on (port 1 is reserved), to exercise outages without mocks. */
+export function unreachableRedisUrl(): string {
+    return 'redis://127.0.0.1:1';
+}

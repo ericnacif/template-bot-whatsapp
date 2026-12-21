@@ -96,6 +96,13 @@ describe('CloudApiProvider', () => {
         expect(response.status).toBe(403);
     });
 
+    it('answers 503 while stopped, so Meta delivers the event again later', async () => {
+        await provider.stop();
+        const response = await postWebhook(fixture, sign(fixture));
+        expect(response.status).toBe(503);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('rejects a POST with an invalid signature (403) and does not process it', async () => {
         const response = await postWebhook(fixture, sign(fixture, 'outro-segredo'));
         expect(response.status).toBe(403);
@@ -290,6 +297,25 @@ describe('extractMessages', () => {
         expect(extractMessages(reaction)).toEqual([]);
     });
 
+    it("flags Meta's own unsupported type and unknown interactive replies", () => {
+        const single = (message: Record<string, unknown>) => ({
+            object: 'whatsapp_business_account',
+            entry: [{ changes: [{ field: 'messages', value: { messages: [message] } }] }],
+        });
+        expect(extractMessages(single({ from: '1', id: 'w3', type: 'unsupported' }))).toEqual([
+            { from: '1', id: 'w3', body: '', unsupportedType: 'unsupported' },
+        ]);
+        const flowReply = single({
+            from: '1',
+            id: 'w4',
+            type: 'interactive',
+            interactive: { type: 'nfm_reply', nfm_reply: { response_json: '{}' } },
+        });
+        expect(extractMessages(flowReply)).toEqual([
+            { from: '1', id: 'w4', body: '', unsupportedType: 'interactive' },
+        ]);
+    });
+
     it('ignores delivery statuses, other objects and malformed payloads', () => {
         const statuses = {
             object: 'whatsapp_business_account',
@@ -303,19 +329,48 @@ describe('extractMessages', () => {
 
 describe('interactiveMenuPayload', () => {
     const choices = (count: number, title = 'Opção') =>
-        Array.from({ length: count }, (_, index) => ({ id: String(index + 1), title }));
+        Array.from({ length: count }, (_, index) => ({
+            id: String(index + 1),
+            title: `${title.slice(0, title.length - String(index).length)}${String(index)}`,
+        }));
+    const titled = (...titles: string[]) =>
+        titles.map((title, index) => ({ id: String(index + 1), title }));
 
     it('uses reply buttons for up to 3 short options', () => {
-        expect(interactiveMenuPayload('Escolha', choices(3))).toEqual({
+        expect(interactiveMenuPayload('Escolha', titled('Reservar', 'Preços', 'Falar'))).toEqual({
             type: 'button',
             body: { text: 'Escolha' },
             action: {
-                buttons: [1, 2, 3].map((n) => ({
+                buttons: ['Reservar', 'Preços', 'Falar'].map((title, index) => ({
                     type: 'reply',
-                    reply: { id: String(n), title: 'Opção' },
+                    reply: { id: String(index + 1), title },
                 })),
             },
         });
+    });
+
+    it('accepts exactly the Cloud API maximums', () => {
+        const body = 'x'.repeat(1024);
+        expect(interactiveMenuPayload(body, choices(3, 'b'.repeat(20)))).toMatchObject({
+            type: 'button',
+        });
+        expect(interactiveMenuPayload(body, choices(10, 'r'.repeat(24)))).toMatchObject({
+            type: 'list',
+        });
+    });
+
+    it('falls back to text for blank bodies and blank, padded or repeated titles', () => {
+        expect(interactiveMenuPayload('  ', titled('A', 'B'))).toBeUndefined();
+        expect(interactiveMenuPayload('Escolha', titled('A', 'A'))).toBeUndefined();
+        expect(interactiveMenuPayload('Escolha', titled('A', ' B'))).toBeUndefined();
+        expect(interactiveMenuPayload('Escolha', titled('A', ''))).toBeUndefined();
+    });
+
+    it('falls back to text when an option key is longer than Meta allows as an id', () => {
+        const long = [{ id: 'k'.repeat(201), title: 'Opção' }];
+        expect(interactiveMenuPayload('Escolha', long)).toMatchObject({ type: 'button' });
+        const tooLongForRows = [...long, ...titled('2', '3', '4')];
+        expect(interactiveMenuPayload('Escolha', tooLongForRows)).toBeUndefined();
     });
 
     it('uses a list for up to 10 options or titles longer than a button allows', () => {
@@ -440,22 +495,92 @@ describe('CloudApiProvider Graph API retries', () => {
         expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
-    it('gives every attempt its own timeout signal', async () => {
-        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(graphOk());
-        const { provider } = makeProvider(fetchMock);
+    it('aborts an attempt that hangs past the timeout and retries with a fresh signal', async () => {
+        const hang: typeof fetch = (_url, init) =>
+            new Promise((_resolve, reject) => {
+                init?.signal?.addEventListener('abort', () => {
+                    reject(init.signal?.reason as Error);
+                });
+            });
+        const fetchMock = vi
+            .fn<typeof fetch>()
+            .mockImplementationOnce(hang)
+            .mockResolvedValue(graphOk());
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const provider = new CloudApiProvider({
+            ...credentials,
+            fetch: fetchMock,
+            sleep: async () => undefined,
+            retry: { attempts: 2, baseDelayMs: 1, timeoutMs: 20 },
+        });
 
         await provider.sendText('5511999999999', 'oi');
 
-        expect(fetchMock.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        const [first, second] = fetchMock.mock.calls.map(([, init]) => init?.signal);
+        expect(first?.aborted).toBe(true);
+        expect(second).not.toBe(first);
+    });
+
+    it('throws the last status once every attempt failed, without waiting after it', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => graphError(503));
+        const { provider, sleep } = makeProvider(fetchMock);
+
+        await expect(provider.sendText('5511999999999', 'oi')).rejects.toMatchObject({
+            status: 503,
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(sleep).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives up at once when Retry-After asks for longer than 30 s', async () => {
+        const fetchMock = vi
+            .fn<typeof fetch>()
+            .mockResolvedValue(graphError(429, { 'retry-after': '120' }));
+        const { provider, sleep } = makeProvider(fetchMock);
+
+        await expect(provider.sendText('5511999999999', 'oi')).rejects.toMatchObject({
+            status: 429,
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(sleep).not.toHaveBeenCalled();
+    });
+
+    it('sends the menu as text when Meta rejects the interactive message', async () => {
+        const fetchMock = vi
+            .fn<typeof fetch>()
+            .mockResolvedValueOnce(graphError(400))
+            .mockResolvedValueOnce(graphOk());
+        const { provider } = makeProvider(fetchMock);
+
+        await provider.sendMenu('5511999999999', 'Escolha:\n1 - A\n2 - B', [
+            { id: '1', title: 'A' },
+            { id: '2', title: 'B' },
+        ]);
+
+        const bodies = fetchMock.mock.calls.map(
+            ([, init]) => JSON.parse(init?.body as string) as { type: string },
+        );
+        expect(bodies.map(({ type }) => type)).toEqual(['interactive', 'text']);
+    });
+
+    it('does not fall back to text when the interactive send failed for a transient reason', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => graphError(503));
+        const { provider } = makeProvider(fetchMock);
+
+        await expect(
+            provider.sendMenu('5511999999999', 'Escolha', [{ id: '1', title: 'A' }]),
+        ).rejects.toMatchObject({ status: 503 });
+        expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 });
 
 describe('retryAfterMs', () => {
-    it('reads seconds and HTTP dates, capped at 30 s', () => {
+    it('reads seconds and HTTP dates', () => {
         const now = Date.parse('2026-12-21T12:00:00Z');
         expect(retryAfterMs('3', now)).toBe(3000);
         expect(retryAfterMs('Mon, 21 Dec 2026 12:00:05 GMT', now)).toBe(5000);
-        expect(retryAfterMs('3600', now)).toBe(30_000);
+        expect(retryAfterMs('3600', now)).toBe(3_600_000);
     });
 
     it('ignores missing, past or invalid values', () => {

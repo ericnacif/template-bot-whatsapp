@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WwebjsClient } from '../src/messaging/wwebjsProvider.ts';
 import { WwebjsProvider } from '../src/messaging/wwebjsProvider.ts';
+import type { IncomingMessage } from '../src/domain/types.ts';
 import { makeMessage } from './helpers.ts';
 
 /** Mimics whatsapp-web.js's Client: events, initialize and destroy only. */
@@ -40,6 +41,24 @@ describe('WwebjsProvider', () => {
         const message = makeMessage('oi');
         client.emit('message', message);
         expect(handler).toHaveBeenCalledWith(message);
+    });
+
+    it('flags media as unsupported, even with a caption, and replies through the original', async () => {
+        const handler = vi.fn().mockResolvedValue(undefined);
+        provider.onMessage(handler);
+        await provider.start();
+
+        const image = { ...makeMessage('1'), type: 'image' };
+        client.emit('message', image);
+
+        const forwarded = handler.mock.calls[0]?.[0] as IncomingMessage;
+        expect(forwarded).toMatchObject({ body: '', unsupportedType: 'image' });
+        await forwarded.reply('só texto');
+        expect(image.reply).toHaveBeenCalledWith('só texto');
+
+        client.emit('message', { ...makeMessage('oi'), type: 'chat' });
+        expect(handler.mock.calls[1]?.[0]).toMatchObject({ body: 'oi' });
+        expect(handler.mock.calls[1]?.[0]).not.toHaveProperty('unsupportedType');
     });
 
     it('does not forward groups, status updates or own messages', async () => {

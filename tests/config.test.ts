@@ -61,4 +61,26 @@ describe('loadConfig', () => {
         expect(loadConfig({ HEALTH_PORT: '8080' }).http.port).toBe(8080);
         expect(loadConfig({ HEALTH_PORT: '8080', HTTP_PORT: '9090' }).http.port).toBe(9090);
     });
+
+    it('ignores a leftover HEALTH_PORT once HTTP_PORT is set, and rejects impossible ports', () => {
+        expect(loadConfig({ HEALTH_PORT: 'old', HTTP_PORT: '9090' }).http.port).toBe(9090);
+        expect(() => loadConfig({ HTTP_PORT: '70000' })).toThrow(
+            'HTTP_PORT must be an integer less than or equal to 65535.',
+        );
+    });
+
+    it('rejects an unknown channel or session driver', () => {
+        expect(() => loadConfig({ MESSAGING_PROVIDER: 'telegram' })).toThrow(/MESSAGING_PROVIDER/);
+        expect(() => loadConfig({ SESSION_DRIVER: 'file' })).toThrow(/SESSION_DRIVER/);
+    });
+
+    it('reads the rate limit and the metrics token', () => {
+        const config = loadConfig({
+            RATE_LIMIT_WINDOW_SECONDS: '5',
+            RATE_LIMIT_MAX_MESSAGES: '7',
+            METRICS_TOKEN: 'm'.repeat(24),
+        });
+        expect(config.rateLimit).toEqual({ windowMs: 5000, maxMessages: 7 });
+        expect(config.metrics.token).toBe('m'.repeat(24));
+    });
 });
