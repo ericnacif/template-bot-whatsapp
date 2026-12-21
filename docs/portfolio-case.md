@@ -50,7 +50,7 @@ Type, in order: `oi`, `2`, a name, a check-in date, a check-out date and the num
 
 ## Technical evidence
 
-In version 3.0.0 (measured on 2026-12-21), the suite has 179 tests in 25 files, including integration tests against real Redis and PostgreSQL, with 96.9% line, 95.4% statement, 88.7% branch and 94.6% function coverage. CI fails below 92/82/92/92 (statements, branches, functions, lines), runs type-aware linting, typechecking, the build and a production dependency audit, scans the code with CodeQL, the history with Gitleaks and the image with Trivy, and boots the Docker image to probe `/health` and run the demo.
+In version 3.0.0 (measured on 2026-12-21), the suite has 183 tests in 26 files, including integration tests against real Redis and PostgreSQL, with 96.9% line, 95.4% statement, 88.7% branch and 94.5% function coverage. CI fails below 92/82/92/92 (statements, branches, functions, lines), runs type-aware linting, typechecking, the build and a production dependency audit, scans the code with CodeQL, the history with Gitleaks and the image with Trivy, and boots the Docker image to probe `/health` and run the demo.
 
 Architecture decisions are recorded as [ADRs](adr/README.md):
 
@@ -77,4 +77,4 @@ Version 2.5 already ships a published multi-arch image, Prometheus metrics, Post
 
 ## Portfolio summary
 
-> I built a TypeScript WhatsApp customer-service bot that runs on Meta's official Cloud API or on WhatsApp Web behind a messaging port. It has JSON flows that are validated and typed at load time, lead capture, human handoff, Redis sessions, a per-contact queue, an HMAC-verified webhook, basic observability, a multi-stage Docker image and 99 automated tests. A fictional guesthouse and a terminal simulator demonstrate the whole journey without a connected phone number.
+> I built a TypeScript WhatsApp customer-service bot that runs on Meta's official Cloud API or on WhatsApp Web behind a messaging port. It has JSON flows that are validated and typed at load time, lead capture, human handoff, Redis sessions, a per-contact queue, an HMAC-verified webhook, basic observability, a multi-stage Docker image and more than 180 automated tests. A fictional guesthouse and a terminal simulator demonstrate the whole journey without a connected phone number.
