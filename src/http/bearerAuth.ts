@@ -5,27 +5,28 @@ import type http from 'node:http';
 export const MIN_TOKEN_LENGTH = 24;
 
 /**
- * Checks `Authorization: Bearer <token>` in constant time. Both sides go through an HMAC
- * with a random per-process key first: that makes them the same length, so the comparison
- * leaks neither the content nor the length, and nothing derived from the token is stable
- * outside this process. The token is a random secret, not a password, so it needs no slow
- * key derivation.
+ * Checks `Authorization: Bearer <token>` in constant time. The presented value is copied
+ * into a buffer the size of the expected token, so `timingSafeEqual` always compares the
+ * same number of bytes and the only thing a wrong guess learns is whether its length was
+ * right, which says nothing useful about a random secret of 24 characters or more.
  */
 export function bearerTokenMatcher(
     token: string,
     variable: string,
-): (request: http.IncomingMessage) => boolean {
+): (request: Pick<http.IncomingMessage, 'headers'>) => boolean {
     if (token.length < MIN_TOKEN_LENGTH) {
         throw new Error(
             `${variable} must be at least ${String(MIN_TOKEN_LENGTH)} characters long.`,
         );
     }
-    const key = crypto.randomBytes(32);
-    const digest = (value: string) => crypto.createHmac('sha256', key).update(value).digest();
-    const expected = digest(token);
+    const expected = Buffer.from(token);
     return (request) => {
         const match = /^Bearer (.+)$/.exec(request.headers.authorization ?? '');
         if (!match?.[1]) return false;
-        return crypto.timingSafeEqual(digest(match[1]), expected);
+        const presented = Buffer.from(match[1]);
+        const candidate = Buffer.alloc(expected.length);
+        presented.copy(candidate);
+        const sameBytes = crypto.timingSafeEqual(candidate, expected);
+        return sameBytes && presented.length === expected.length;
     };
 }
