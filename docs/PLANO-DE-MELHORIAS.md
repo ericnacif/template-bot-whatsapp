@@ -67,6 +67,8 @@ Regras gerais:
 
 ## Fase 1 — núcleo (13 h)
 
+> **Situação em 21/12/2026:** código da fase 1 inteiro na `main` (PRs #23 a #29), com 99 testes e 94,8% de cobertura de linhas. Ficam com o dono do repositório: descrição, homepage e topic `typescript` no GitHub (item 1 e 3), o teste real na Meta com GIF (item 5) e a publicação da release `v2.0.0` (item 6).
+
 ### 1. Higiene do repositório e Node com suporte — 1 h
 
 - Atualizar CI, `.nvmrc`, `Dockerfile` e `engines` para uma versão LTS do Node com suporte até pelo menos 2028, conferida em nodejs.org no dia.
@@ -173,11 +175,13 @@ Regras gerais:
 - [x] os thresholds na CI estão a até 5 pontos da cobertura medida;
 - [x] o README mostra a cobertura, os dois providers e links para os ADRs e para o case nos dois idiomas;
 - [x] `CONTRIBUTING.md` e os templates existem e aparecem ao abrir uma issue ou PR;
-- [ ] há pelo menos 2 issues abertas com o label `good first issue`.
+- [x] há pelo menos 2 issues abertas com o label `good first issue`.
 
 > Documentação concluída em 21/12/2026: README em inglês reescrito (diagrama com os dois providers, cobertura medida, ADRs, case nos dois idiomas), README em português atualizado, 2 ADRs, `CONTRIBUTING.md`, templates de issue e PR, CHANGELOG e versão 2.0.0 no `package.json`. Thresholds: 90/80/90/90 contra 92,4/83,5/94,0/94,8 medidos.
 >
-> **Pendente:** a release `v2.0.0` e as issues `good first issue` saem depois do merge deste item na `main`.
+> Issues `good first issue` abertas: #30, #31 e #32.
+>
+> **Pendente:** a release `v2.0.0` é publicada pelo dono no GitHub, porque o acesso automatizado não cria releases nem tags. As notas estão prontas.
 
 ---
 
