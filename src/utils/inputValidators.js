@@ -24,20 +24,32 @@ function dateBrToTimestamp(value) {
     return Date.UTC(year, month - 1, day);
 }
 
+const DATE_AFTER_PREFIX = 'date_after:';
+
+/**
+ * Informa se o nome corresponde a um validador conhecido.
+ * Aceita os validadores fixos e a forma `date_after:<campo>`.
+ */
+function isKnownValidator(name) {
+    if (typeof name !== 'string') return false;
+    if (name.startsWith(DATE_AFTER_PREFIX)) return name.length > DATE_AFTER_PREFIX.length;
+    return Object.hasOwn(validators, name);
+}
+
 function validateInput(value, validatorName = 'non_empty', context = {}) {
     const normalizedValue = String(value || '').trim();
 
-    if (validatorName.startsWith('date_after:')) {
-        const field = validatorName.slice('date_after:'.length);
+    if (validatorName.startsWith(DATE_AFTER_PREFIX)) {
+        const field = validatorName.slice(DATE_AFTER_PREFIX.length);
         const referenceValue = context.lead?.[field];
         const timestamp = dateBrToTimestamp(normalizedValue);
         const referenceTimestamp = dateBrToTimestamp(referenceValue);
         return timestamp !== null && referenceTimestamp !== null && timestamp > referenceTimestamp;
     }
 
-    const validator = validators[validatorName];
+    const validator = Object.hasOwn(validators, validatorName) ? validators[validatorName] : null;
     if (!validator) throw new Error(`Validador desconhecido: ${validatorName}`);
     return validator(normalizedValue);
 }
 
-module.exports = { validateInput, validators, dateBrToTimestamp };
+module.exports = { validateInput, isKnownValidator, validators, dateBrToTimestamp };

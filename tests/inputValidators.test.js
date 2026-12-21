@@ -1,4 +1,4 @@
-const { validateInput } = require('../src/utils/inputValidators');
+const { validateInput, isKnownValidator } = require('../src/utils/inputValidators');
 
 describe('validateInput', () => {
     it('valida textos não vazios', () => {
@@ -27,5 +27,13 @@ describe('validateInput', () => {
 
     it('rejeita validadores desconhecidos', () => {
         expect(() => validateInput('valor', 'desconhecido')).toThrow(/desconhecido/);
+    });
+
+    it('reconhece apenas validadores conhecidos', () => {
+        expect(isKnownValidator('date_br')).toBe(true);
+        expect(isKnownValidator('date_after:checkin')).toBe(true);
+        expect(isKnownValidator('date_after:')).toBe(false);
+        expect(isKnownValidator('toString')).toBe(false);
+        expect(isKnownValidator(undefined)).toBe(false);
     });
 });

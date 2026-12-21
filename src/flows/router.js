@@ -11,7 +11,7 @@ const { logMessage } = require('../middlewares/logger');
  * 2. Procura um comando por palavra-chave no registro de comandos
  * 3. Delega para o fluxo de menu se nenhum comando for reconhecido
  */
-async function handleMessage(client, message) {
+async function handleMessage(message) {
     const body = message.body.trim().toLowerCase();
 
     logMessage(message);
