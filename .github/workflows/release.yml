@@ -1,0 +1,93 @@
+name: Publish image
+
+# Publica a imagem no GitHub Container Registry a cada release.
+# `workflow_dispatch` permite republicar uma versão sem criar outra release.
+on:
+    release:
+        types: [published]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: publish-image-${{ github.ref }}
+    cancel-in-progress: false
+
+env:
+    IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+    image:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: write
+            id-token: write
+            attestations: write
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+
+            - name: Set up QEMU
+              uses: docker/setup-qemu-action@v4
+
+            - name: Set up Buildx
+              uses: docker/setup-buildx-action@v4
+
+            - name: Log in to GHCR
+              uses: docker/login-action@v4
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            # v2.1.0 → 2.1.0, 2.1, 2 e latest. Execução manual na main → main e sha-<curto>.
+            - name: Image metadata
+              id: meta
+              uses: docker/metadata-action@v6
+              with:
+                  images: ${{ env.IMAGE }}
+                  tags: |
+                      type=semver,pattern={{version}}
+                      type=semver,pattern={{major}}.{{minor}}
+                      type=semver,pattern={{major}}
+                      type=ref,event=branch
+                      type=sha
+                  labels: |
+                      org.opencontainers.image.title=template-bot-whatsapp
+                      org.opencontainers.image.description=WhatsApp bot in TypeScript with declarative JSON flows, lead capture and human handoff
+                      org.opencontainers.image.licenses=MIT
+
+            - name: Build and push
+              id: build
+              uses: docker/build-push-action@v7
+              with:
+                  context: .
+                  platforms: linux/amd64,linux/arm64
+                  push: true
+                  tags: ${{ steps.meta.outputs.tags }}
+                  labels: ${{ steps.meta.outputs.labels }}
+                  annotations: ${{ steps.meta.outputs.annotations }}
+                  cache-from: type=gha
+                  cache-to: type=gha,mode=max
+                  provenance: mode=max
+                  sbom: true
+
+            - name: Attest build provenance
+              uses: actions/attest-build-provenance@v4
+              with:
+                  subject-name: ${{ env.IMAGE }}
+                  subject-digest: ${{ steps.build.outputs.digest }}
+                  push-to-registry: true
+
+            # Mesmo teste que um visitante faria: baixar a imagem publicada e abrir a demo.
+            - name: Smoke test the published image
+              env:
+                  DIGEST: ${{ steps.build.outputs.digest }}
+              run: |
+                  printf 'oi\n/sair\n' \
+                      | docker run -i --rm "$IMAGE@$DIGEST" npm run simulate:pousada \
+                      | tee simulate.log
+                  grep -q 'Pousada Serra Verde' simulate.log

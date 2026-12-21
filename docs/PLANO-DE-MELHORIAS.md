@@ -189,14 +189,20 @@ Regras gerais:
 
 Só começa depois da `v2.0.0` publicada.
 
-### 7. Imagem Docker publicada e demo em 1 comando — 1 h
+> Em 21/12/2026 o dono do repositório pediu para seguir com a fase 2 sem esperar a publicação da `v2.0.0`. Os itens saem como PRs em sequência, cada um com a sua versão menor.
+
+### 7. Imagem Docker publicada e demo em 1 comando — 1 h 🟡
 
 - Workflow que publica a imagem no GitHub Container Registry a cada release.
 
 **Pronto quando:**
 
 - [ ] numa máquina sem o repositório, `docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pousada` abre a conversa da pousada;
-- [ ] o comando aparece no topo do README.
+- [x] o comando aparece no topo do README.
+
+> Código concluído em 21/12/2026 (v2.1.0). O workflow `release.yml` publica a imagem a cada release, para `linux/amd64` e `linux/arm64`, com atestado de proveniência, SBOM e um teste da demo na imagem publicada. O estágio de build roda na plataforma nativa, então só o runtime passa por emulação. Na imagem não há código-fonte, por isso os scripts `simulate` apontam para `dist/`. A CI de cada PR também roda o simulador dentro da imagem.
+>
+> **Pendente:** a imagem só aparece depois que o dono do repositório publica uma release. Na primeira publicação, o pacote no GHCR nasce privado e precisa ser tornado público uma vez (Package settings › Change visibility).
 
 ### 8. Métricas no formato Prometheus — 1 h
 

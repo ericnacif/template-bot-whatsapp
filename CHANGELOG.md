@@ -2,6 +2,19 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [2.1.0] - 2026-12-21
+
+### Adicionado
+
+- Imagem Docker publicada no GitHub Container Registry a cada release (`ghcr.io/ericnacif/template-bot-whatsapp`), para `linux/amd64` e `linux/arm64`, com atestado de proveniência do build e SBOM.
+- Demo em 1 comando: `docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pousada`.
+- O job `docker` da CI também roda o simulador dentro da imagem.
+
+### Alterado
+
+- O estágio de build do `Dockerfile` roda na plataforma de quem constrói, para a imagem arm64 não compilar TypeScript sob emulação.
+- Na imagem, `npm run simulate` e `npm run simulate:pousada` rodam o simulador compilado em `dist/`.
+
 ## [2.0.0] - 2026-12-21
 
 Versão major: o projeto virou TypeScript (ES modules), `npm start` passou a rodar o build em `dist/` e algumas variáveis mudaram.
