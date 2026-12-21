@@ -1,14 +1,21 @@
+import dotenv from 'dotenv';
 import { createBot } from './bot.ts';
-import { config } from './config.ts';
+import { loadConfig } from './config.ts';
 import { closeHttpServer, startHttpServer } from './http/server.ts';
 import { createProvider } from './messaging/index.ts';
-import { logError, logWarn } from './middlewares/logger.ts';
+import { configureLogger, logError, logWarn } from './middlewares/logger.ts';
 import { errorMessage } from './utils/errors.ts';
 
-// Ponto de montagem: escolhe o canal, liga o servidor HTTP e trata o desligamento.
+// Composition root: the only place that reads the environment, picks the channel,
+// starts the HTTP server and handles shutdown.
+dotenv.config({ quiet: true });
+const config = loadConfig();
+configureLogger(config.logging);
+
 const provider = createProvider(config);
-const bot = createBot(provider);
+const bot = createBot(provider, { config });
 const server = startHttpServer({
+    port: config.http.port,
     getStatus: bot.status,
     routes: [...(provider.routes ?? []), ...bot.routes],
 });

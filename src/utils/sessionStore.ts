@@ -1,4 +1,4 @@
-import { config } from '../config.ts';
+import { defaultConfig } from '../config.ts';
 import type { Config } from '../config.ts';
 import type { ActiveHandoff, Session, SessionStore } from '../domain/types.ts';
 import { RedisSessionStore } from './redisSessionStore.ts';
@@ -18,7 +18,7 @@ export class InMemorySessionStore implements SessionStore {
     readonly ttlMs: number;
     private readonly sessions = new Map<string, Entry>();
 
-    constructor({ ttlMs = config.session.ttlMs }: { ttlMs?: number } = {}) {
+    constructor({ ttlMs = defaultConfig.session.ttlMs }: { ttlMs?: number } = {}) {
         this.ttlMs = ttlMs;
     }
 
@@ -69,7 +69,7 @@ export class InMemorySessionStore implements SessionStore {
 }
 
 /** Cria o store de sessão conforme `SESSION_DRIVER`. */
-export function createSessionStore({ session }: Pick<Config, 'session'> = config): SessionStore {
+export function createSessionStore({ session }: Pick<Config, 'session'>): SessionStore {
     if (session.driver === 'redis') {
         return new RedisSessionStore({ url: session.redisUrl, ttlMs: session.ttlMs });
     }

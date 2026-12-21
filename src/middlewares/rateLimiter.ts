@@ -1,4 +1,4 @@
-import { config } from '../config.ts';
+import { defaultConfig } from '../config.ts';
 
 /**
  * Rate limiter por usuário, com janela deslizante em memória.
@@ -10,8 +10,8 @@ export class RateLimiter {
     readonly hits = new Map<string, number[]>();
 
     constructor({
-        windowMs = config.rateLimit.windowMs,
-        maxMessages = config.rateLimit.maxMessages,
+        windowMs = defaultConfig.rateLimit.windowMs,
+        maxMessages = defaultConfig.rateLimit.maxMessages,
     }: { windowMs?: number; maxMessages?: number } = {}) {
         this.windowMs = windowMs;
         this.maxMessages = maxMessages;

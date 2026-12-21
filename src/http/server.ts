@@ -1,6 +1,6 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { config } from '../config.ts';
+import { defaultConfig } from '../config.ts';
 import { logError, logInfo } from '../middlewares/logger.ts';
 
 export interface HealthStatus {
@@ -31,7 +31,7 @@ export interface HttpServerOptions {
  * - Rotas extras vêm do provider, como o webhook da Cloud API.
  */
 export function startHttpServer({
-    port = config.http.port,
+    port = defaultConfig.http.port,
     getStatus = () => ({ ready: false }),
     routes = [],
 }: HttpServerOptions = {}): http.Server {

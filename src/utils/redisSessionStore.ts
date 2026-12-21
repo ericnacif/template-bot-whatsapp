@@ -1,5 +1,5 @@
 import { createClient } from 'redis';
-import { config } from '../config.ts';
+import { defaultConfig } from '../config.ts';
 import type { ActiveHandoff, Session, SessionStore } from '../domain/types.ts';
 import { logError, logInfo } from '../middlewares/logger.ts';
 import { errorMessage } from './errors.ts';
@@ -21,8 +21,8 @@ export class RedisSessionStore implements SessionStore {
     private readonly ready: Promise<void>;
 
     constructor({
-        url = config.session.redisUrl,
-        ttlMs = config.session.ttlMs,
+        url = defaultConfig.session.redisUrl,
+        ttlMs = defaultConfig.session.ttlMs,
     }: { url?: string; ttlMs?: number } = {}) {
         this.ttlSeconds = Math.max(1, Math.round(ttlMs / 1000));
         this.ttlMs = this.ttlSeconds * 1000;

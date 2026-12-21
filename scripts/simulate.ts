@@ -7,24 +7,27 @@
  * Uso: npm run simulate  |  npm run simulate:pousada
  */
 import readline from 'node:readline';
+import dotenv from 'dotenv';
+import { createAiProvider } from '../src/ai/index.ts';
+import { loadConfig } from '../src/config.ts';
+import { loadFlow } from '../src/config/flowLoader.ts';
 import type { IncomingMessage } from '../src/domain/types.ts';
+import { createRouter } from '../src/flows/router.ts';
+import { configureLogger } from '../src/middlewares/logger.ts';
+import { errorMessage } from '../src/utils/errors.ts';
+import { createLeadStore } from '../src/utils/leadStore.ts';
+import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 
-// O nível de log é lido no import da configuração; ajusta antes de carregar o bot.
-process.env.LOG_LEVEL ||= 'error';
-
-const { createAiProvider } = await import('../src/ai/index.ts');
-const { config } = await import('../src/config.ts');
-const { loadFlow } = await import('../src/config/flowLoader.ts');
-const { createRouter } = await import('../src/flows/router.ts');
-const { errorMessage } = await import('../src/utils/errors.ts');
-const { createLeadStore } = await import('../src/utils/leadStore.ts');
-const { InMemorySessionStore } = await import('../src/utils/sessionStore.ts');
+dotenv.config({ quiet: true });
+// Logs would interleave with the conversation, so only errors show unless LOG_LEVEL says otherwise.
+const config = loadConfig({ ...process.env, LOG_LEVEL: process.env.LOG_LEVEL || 'error' });
+configureLogger(config.logging);
 
 const flowArgument = process.argv.find((argument) => argument.startsWith('--flow='));
 const flowFile = flowArgument ? flowArgument.slice('--flow='.length) : config.bot.flowFile;
 const handleMessage = createRouter({
     flow: loadFlow(flowFile),
-    sessions: new InMemorySessionStore(),
+    sessions: new InMemorySessionStore({ ttlMs: config.session.ttlMs }),
     leads: createLeadStore(config),
     ai: createAiProvider(config),
 });

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import pg from 'pg';
 import { createBot } from '../src/bot.ts';
-import { config } from '../src/config.ts';
+import { defaultConfig } from '../src/config.ts';
 import { loadFlow } from '../src/config/flowLoader.ts';
 import type { Lead, LeadStore } from '../src/domain/types.ts';
 import { createAdminRoutes } from '../src/http/adminApi.ts';
@@ -133,7 +133,7 @@ describe('API de leitura do painel', () => {
         const paths = (apiToken: string | undefined) =>
             createBot(new FakeProvider(), {
                 ...deps,
-                config: { ...config, admin: { apiToken } },
+                config: { ...defaultConfig, admin: { apiToken } },
             }).routes.map((route) => route.path);
 
         expect(paths(undefined)).toEqual(['/metrics']);

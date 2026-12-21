@@ -2,17 +2,25 @@
  * Logger estruturado com níveis: cada linha sai como JSON, pronta para coleta.
  */
 import crypto from 'node:crypto';
-import { config } from '../config.ts';
-import type { LogLevel } from '../config.ts';
+import type { Config, LogLevel } from '../config.ts';
 import type { IncomingMessage } from '../domain/types.ts';
 
 export type LogMeta = Record<string, unknown>;
+export type LoggerSettings = Config['logging'];
 
 const LEVELS: Record<LogLevel, number> = { error: 0, warn: 1, info: 2, debug: 3 };
-const runtimeHashSecret = config.logging.hashSecret || crypto.randomBytes(32).toString('hex');
+
+let settings: LoggerSettings = { level: 'info', includeMessageBody: false, hashSecret: '' };
+let runtimeHashSecret = crypto.randomBytes(32).toString('hex');
+
+/** Applies the logging settings. Called once by the composition root, before anything logs. */
+export function configureLogger(next: LoggerSettings): void {
+    settings = next;
+    if (next.hashSecret) runtimeHashSecret = next.hashSecret;
+}
 
 function shouldLog(level: LogLevel): boolean {
-    return LEVELS[level] <= LEVELS[config.logging.level];
+    return LEVELS[level] <= LEVELS[settings.level];
 }
 
 function emit(level: LogLevel, message: string, meta: LogMeta = {}): void {
@@ -36,7 +44,7 @@ export function logMessage(message: Pick<IncomingMessage, 'from' | 'body'>): voi
         bodyLength: Buffer.byteLength(body, 'utf8'),
     };
 
-    if (config.logging.includeMessageBody) {
+    if (settings.includeMessageBody) {
         meta.body = body;
     }
 

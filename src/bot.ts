@@ -1,6 +1,6 @@
 import { createAiProvider } from './ai/index.ts';
 import type { AiProvider } from './ai/provider.ts';
-import { config as defaultConfig } from './config.ts';
+import { defaultConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { loadFlow } from './config/flowLoader.ts';
 import type { IncomingMessage, LeadStore, SessionStore } from './domain/types.ts';

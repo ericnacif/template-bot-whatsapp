@@ -1,6 +1,6 @@
 import qrcode from 'qrcode-terminal';
 import wwebjs from 'whatsapp-web.js';
-import { config } from '../config.ts';
+import { defaultConfig } from '../config.ts';
 import type { IncomingMessage } from '../domain/types.ts';
 import { logError, logInfo, logWarn } from '../middlewares/logger.ts';
 import { errorMessage } from '../utils/errors.ts';
@@ -19,16 +19,18 @@ export interface WwebjsClient {
 
 export interface WwebjsProviderOptions {
     client?: WwebjsClient;
+    /** Chromium used by Puppeteer when `client` is not given (the system one in containers). */
+    browserPath?: string | undefined;
     initialDelayMs?: number;
     maxDelayMs?: number;
 }
 
-function createDefaultClient(): WwebjsClient {
+function createDefaultClient(browserPath: string | undefined): WwebjsClient {
     return new wwebjs.Client({
         authStrategy: new wwebjs.LocalAuth(),
         puppeteer: {
             headless: true,
-            executablePath: config.whatsapp.browserPath,
+            executablePath: browserPath,
             args: ['--no-sandbox', '--disable-setuid-sandbox'],
         },
     });
@@ -52,9 +54,10 @@ export class WwebjsProvider implements MessagingProvider {
     private reconnectDelay: number;
 
     constructor({
-        client = createDefaultClient(),
-        initialDelayMs = config.reconnect.initialDelayMs,
-        maxDelayMs = config.reconnect.maxDelayMs,
+        browserPath,
+        client = createDefaultClient(browserPath),
+        initialDelayMs = defaultConfig.reconnect.initialDelayMs,
+        maxDelayMs = defaultConfig.reconnect.maxDelayMs,
     }: WwebjsProviderOptions = {}) {
         this.client = client;
         this.initialDelayMs = initialDelayMs;

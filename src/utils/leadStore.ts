@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { config } from '../config.ts';
+import { defaultConfig } from '../config.ts';
 import type { Config } from '../config.ts';
 import type { Lead, LeadQuery, LeadStore } from '../domain/types.ts';
 import { PostgresLeadStore } from './postgresLeadStore.ts';
@@ -30,7 +30,7 @@ export class MemoryLeadStore implements LeadStore {
 export class FileLeadStore implements LeadStore {
     readonly filePath: string;
 
-    constructor({ filePath = config.leads.filePath }: { filePath?: string } = {}) {
+    constructor({ filePath = defaultConfig.leads.filePath }: { filePath?: string } = {}) {
         this.filePath = path.resolve(process.cwd(), filePath);
     }
 
@@ -57,7 +57,7 @@ export class FileLeadStore implements LeadStore {
 }
 
 /** Cria o store de leads conforme `LEAD_STORE_DRIVER`. */
-export function createLeadStore({ leads }: Pick<Config, 'leads'> = config): LeadStore {
+export function createLeadStore({ leads }: Pick<Config, 'leads'>): LeadStore {
     switch (leads.driver) {
         case 'memory':
             return new MemoryLeadStore();
