@@ -2,12 +2,13 @@
 
 [English](README.md) · Português (Brasil)
 
-> Boilerplate open source para criar bots de WhatsApp com fluxos de atendimento, sessões, Redis e testes.
+> Bot de atendimento para WhatsApp em TypeScript, com fluxos em JSON, captura de leads e atendimento humano. Roda na **WhatsApp Cloud API oficial** ou no **WhatsApp Web**, atrás da mesma porta de mensageria.
 
 <p align="center">
   <img src="https://img.shields.io/badge/Node.js-26_LTS-339933?style=for-the-badge&logo=node.js&logoColor=white" />
   <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
-  <img src="https://img.shields.io/badge/whatsapp--web.js-1.34+-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" />
+  <img src="https://img.shields.io/badge/WhatsApp-Cloud_API_%2B_Web-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" />
+  <img src="https://img.shields.io/badge/cobertura-94,8%25_linhas-brightgreen?style=for-the-badge" />
   <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" />
 </p>
 
@@ -17,7 +18,9 @@
 
 ## ✨ Por que usar este template?
 
-- ✅ **Sessão salva** — faça o login via QR Code apenas uma vez
+- ✅ **Dois canais, um bot** — Cloud API oficial (webhook assinado) ou WhatsApp Web (QR Code), por `MESSAGING_PROVIDER`
+- ✅ **TypeScript strict** — fluxo tipado como união discriminada e validado no carregamento
+- ✅ **Sessão salva** — no WhatsApp Web, faça o login via QR Code apenas uma vez
 - ✅ **Sistema de fluxos e menus** — navegação por números e palavras-chave
 - ✅ **Fluxos configuráveis por JSON** — personalize o atendimento sem alterar o motor
 - ✅ **Sessões por usuário** — cada pessoa tem seu próprio estado de conversa
@@ -31,13 +34,13 @@
 - ✅ **Atendimento humano** — pausa automática do bot durante o handoff
 - ✅ **Saúde e reconexão** — endpoints de liveness/readiness e retry progressivo
 - ✅ **Logs estruturados e privados** — identificadores anônimos e corpo oculto por padrão
-- ✅ **Cobertura automatizada** — Vitest, ESLint, Prettier e limites na CI
+- ✅ **Cobertura automatizada** — 99 testes, ESLint type-aware, Prettier, typecheck e limites na CI
 
 ## 📌 Status do projeto
 
-Este repositório é um ponto de partida funcional para estudos, protótipos e automações controladas. Ele não inclui uma integração de IA ativa e usa `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web.
+Versão 2.0.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA ainda não vem ativa.
 
-Para operações comerciais críticas, avalie a API oficial do WhatsApp Business e os requisitos de disponibilidade, privacidade e suporte do projeto.
+As decisões de arquitetura estão registradas em [ADRs](docs/adr/README.md): [TypeScript e união discriminada para o fluxo](docs/adr/0001-typescript-and-discriminated-union-for-flows.md) e [porta de mensageria com dois providers](docs/adr/0002-messaging-port-with-two-providers.md).
 
 ---
 
@@ -162,7 +165,7 @@ npm run simulate:pousada
 O segundo comando executa o caso fictício da **Pousada Serra Verde**, com captura de reserva e atendimento humano. Os dois usam o mesmo motor da aplicação real. Use `/sair` para encerrar.
 
 - [Assistir ao vídeo de 32 segundos](docs/demo-pousada.mp4)
-- [Ler o case completo](docs/portfolio-case.md)
+- [Ler o case completo](docs/portfolio-case.pt-BR.md)
 
 ---
 
@@ -301,8 +304,8 @@ Os dois drivers usam a mesma interface (`get`/`set`/`reset`), então os fluxos n
 ## 🩺 Saúde e reconexão
 
 - `GET /health` confirma que o processo está em execução.
-- `GET /ready` retorna `200` apenas quando o cliente do WhatsApp está conectado.
-- Após uma desconexão, o cliente tenta se conectar novamente com espera progressiva até o limite configurado.
+- `GET /ready` retorna `200` apenas quando o canal está pronto, e informa o provider em uso.
+- No WhatsApp Web, após uma desconexão, o cliente tenta se conectar novamente com espera progressiva até o limite configurado.
 
 O healthcheck do contêiner usa o endpoint de liveness. Orquestradores e balanceadores devem usar `/ready` para decidir quando enviar tráfego.
 
@@ -339,20 +342,31 @@ O Compose inicia o bot e o Redis, preserva autenticação, leads e sessões em v
 
 ---
 
+## ✅ Qualidade
+
+Medição de 21/12/2026: **99 testes em 18 arquivos**, com cobertura de **94,8% das linhas**, 92,4% dos statements, 83,5% dos branches e 94,0% das funções. A CI falha se a cobertura cair abaixo de 90 / 90 / 80 / 90.
+
+Cada PR roda dois jobs: `quality` (ESLint type-aware sem `any`, Prettier, `tsc`, build, testes com cobertura e auditoria de produção) e `docker` (build multi-stage e teste do `/health` no container).
+
+---
+
 ## 📦 Dependências
 
 | Pacote                                                            | Versão  | Descrição                               |
 | ----------------------------------------------------------------- | ------- | --------------------------------------- |
-| [whatsapp-web.js](https://github.com/pedroslopez/whatsapp-web.js) | ^1.34.7 | Interface não oficial para WhatsApp Web |
+| [whatsapp-web.js](https://github.com/pedroslopez/whatsapp-web.js) | ^1.34.8 | Interface não oficial para WhatsApp Web |
 | [qrcode-terminal](https://github.com/gtanner/qrcode-terminal)     | ^0.12.0 | Exibe QR Code no terminal               |
-| [dotenv](https://github.com/motdotla/dotenv)                      | ^16.6.1 | Carrega variáveis de ambiente do `.env` |
-| [redis](https://github.com/redis/node-redis)                      | ^4.7.0  | Persistência de sessão (driver Redis)   |
+| [dotenv](https://github.com/motdotla/dotenv)                      | ^18.0   | Carrega variáveis de ambiente do `.env` |
+| [redis](https://github.com/redis/node-redis)                      | ^6.4    | Persistência de sessão (driver Redis)   |
+
+A Cloud API não precisa de SDK: o adaptador usa o `fetch` nativo do Node.
 
 ---
 
 ## ⚠️ Limitações e segurança
 
-- A integração usa automação não oficial do WhatsApp Web e pode ser afetada por mudanças na plataforma.
+- O canal `wwebjs` usa automação não oficial do WhatsApp Web e pode ser afetado por mudanças na plataforma. Para operação real, use o canal `cloud`.
+- O canal `cloud` trata mensagens de texto. Mídia, templates e botões interativos ainda não foram implementados.
 - Não utilize o projeto para spam ou ações contrárias aos [Termos de Serviço do WhatsApp](https://www.whatsapp.com/legal/terms-of-service).
 - O corpo das mensagens não é registrado por padrão. Ative `LOG_MESSAGE_BODY` somente com uma finalidade e política de retenção definidas.
 - Em múltiplas instâncias, use Redis para o estado da conversa. A autenticação `LocalAuth` continua dependente de armazenamento persistente e requer uma estratégia operacional própria.
@@ -361,15 +375,18 @@ O Compose inicia o bot e o Redis, preserva autenticação, leads e sessões em v
 
 ---
 
-## 🗺️ Roadmap em duas etapas
+## 🗺️ Roadmap
 
-### Etapa 1 — portfólio (v1.2.0)
+O roteiro está no [plano de melhorias](docs/PLANO-DE-MELHORIAS.md).
 
-Fluxos JSON, case de pousada, captura de leads, handoff humano, Docker Compose com Redis, saúde, reconexão, cobertura automatizada e materiais visuais demonstrativos.
+- **v2.0.0 (atual):** TypeScript strict, porta de mensageria, adaptador da WhatsApp Cloud API, Node 26 LTS, ADRs e cobertura acima de 90%.
+- **Fase 2:** imagem Docker publicada com demo em 1 comando, métricas Prometheus, leads no PostgreSQL, passo de IA no fluxo e painel web com API de leitura.
 
-### Etapa 2 — produto comercial
+---
 
-Migração para a API oficial do WhatsApp Cloud, banco de dados gerenciado, painel administrativo, autenticação e permissões, integração real com IA, métricas/alertas, políticas LGPD e arquitetura multiempresa. Esses itens são roadmap e ainda não fazem parte desta versão.
+## 🤝 Contribuindo
+
+Leia o [CONTRIBUTING.md](CONTRIBUTING.md) e veja as issues marcadas com [`good first issue`](https://github.com/ericnacif/template-bot-whatsapp/labels/good%20first%20issue).
 
 ---
 

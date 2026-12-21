@@ -10,11 +10,12 @@ export default defineConfig({
             include: ['src/**/*.ts'],
             // Pontos de montagem e drivers externos, cobertos pela fase de integração do plano.
             exclude: ['src/index.ts', 'src/utils/redisSessionStore.ts', 'src/**/types.ts'],
+            // Perto do medido em 21/12/2026 (92,4 / 83,5 / 94,0 / 94,8): uma queda real quebra a CI.
             thresholds: {
-                statements: 75,
-                branches: 70,
-                functions: 75,
-                lines: 75,
+                statements: 90,
+                branches: 80,
+                functions: 90,
+                lines: 90,
             },
         },
     },

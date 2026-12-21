@@ -157,7 +157,7 @@ Regras gerais:
 >
 > **Pendente:** o teste real com o número de teste da Meta e o GIF dependem da conta de desenvolvedor do dono do repositório.
 
-### 6. Documentação, release v2.0.0 e sinais de trabalho em time — 1,5 h
+### 6. Documentação, release v2.0.0 e sinais de trabalho em time — 1,5 h 🟡
 
 - README em inglês: diagrama com os dois providers, cobertura medida com data, comandos atualizados.
 - Thresholds de cobertura da CI elevados para perto do valor medido.
@@ -170,10 +170,14 @@ Regras gerais:
 **Pronto quando:**
 
 - [ ] a release v2.0.0 aparece na página do repositório, com notas;
-- [ ] os thresholds na CI estão a até 5 pontos da cobertura medida;
-- [ ] o README mostra a cobertura, os dois providers e links para os ADRs e para o case nos dois idiomas;
-- [ ] `CONTRIBUTING.md` e os templates existem e aparecem ao abrir uma issue ou PR;
+- [x] os thresholds na CI estão a até 5 pontos da cobertura medida;
+- [x] o README mostra a cobertura, os dois providers e links para os ADRs e para o case nos dois idiomas;
+- [x] `CONTRIBUTING.md` e os templates existem e aparecem ao abrir uma issue ou PR;
 - [ ] há pelo menos 2 issues abertas com o label `good first issue`.
+
+> Documentação concluída em 21/12/2026: README em inglês reescrito (diagrama com os dois providers, cobertura medida, ADRs, case nos dois idiomas), README em português atualizado, 2 ADRs, `CONTRIBUTING.md`, templates de issue e PR, CHANGELOG e versão 2.0.0 no `package.json`. Thresholds: 90/80/90/90 contra 92,4/83,5/94,0/94,8 medidos.
+>
+> **Pendente:** a release `v2.0.0` e as issues `good first issue` saem depois do merge deste item na `main`.
 
 ---
 
