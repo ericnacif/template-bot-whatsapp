@@ -47,9 +47,9 @@ The image is multi-arch (`linux/amd64` and `linux/arm64`), published to GitHub C
 
 - **Two channels, one bot.** A `MessagingProvider` port with adapters for the WhatsApp Cloud API (signed webhook, Graph API with retries, reply buttons and lists) and whatsapp-web.js (QR code + reconnect with backoff).
 - **Conversations as data.** Flows are JSON with a published JSON Schema for editor autocompletion, validated at load time into a typed discriminated union. A broken flow fails on startup, not in the middle of a chat.
-- **Safe by default.** Per-contact ordered queue, rate limiting, HMAC-checked webhooks, anonymized logs that never include phone numbers or message bodies unless you opt in. CodeQL, Gitleaks, Trivy and a clean production `npm audit` in CI.
+- **Safe by default.** Per-contact ordered queue, rate limiting, HMAC-checked webhooks, anonymized logs that never include phone numbers, nor message bodies unless you opt in. CodeQL, Gitleaks, Trivy and a clean production `npm audit` in CI.
 - **Scales out.** With Redis, sessions, webhook deduplication and the rate limit are shared, so several instances can run behind a load balancer on the Cloud API.
-- **Operable.** `/health`, `/ready`, Prometheus `/metrics`, a token-protected admin panel, graceful shutdown, a multi-arch image on GHCR without npm that CI scans, boots and probes.
+- **Operable.** `/health`, `/ready`, Prometheus `/metrics`, a token-protected admin panel, a shutdown that finishes in-flight messages, and a multi-arch image on GHCR without npm that CI scans, boots and probes.
 - **Tested.** Vitest suites over the bot pipeline, both channel adapters, the flow engine, the HTTP layer and the AI adapter, plus integration tests against real Redis and PostgreSQL in CI, with coverage thresholds that fail the build.
 
 ## Architecture
@@ -83,25 +83,29 @@ flowchart LR
 
 ```text
 src/
-    index.ts        Composition root
+    index.ts        Composition root: environment, channel, Redis, HTTP and shutdown
     bot.ts          createBot(): filter → rate limit → per-contact queue → router
-    messaging/      MessagingProvider port, Cloud API and whatsapp-web.js adapters
+    config.ts       loadConfig(env): typed configuration
+    messaging/      MessagingProvider port, Cloud API and whatsapp-web.js adapters, deduplication
     flows/          Router, flow engine and the typed flow schema
     config/         Flow loading and validation
+    commands/       Keyword command registry
     domain/         Message, session, lead and store contracts
     database/       SQL migration runner
-    http/           /health, /ready, provider routes, the admin API and panel
+    http/           /health, /ready, bearer-token auth, the admin API and panel
     ai/             AiProvider port and the Claude adapter
     observability/  Prometheus metrics
     middlewares/    Structured logging and rate limiting
-    utils/          Sessions, queues, leads and input validation
+    utils/          Sessions, the Redis connection, queues, leads, validators and templates
 config/flows/       Default JSON conversation
 schemas/            JSON Schema for flows
-examples/pousada/   Guesthouse demonstration
+examples/           Guesthouse demo (pousada) and AI FAQ (pousada-ia)
+scripts/            Terminal simulator and demo asset generation
 tests/              Vitest suites and fixtures
 migrations/         Versioned SQL schema
 docker/             demo and simulate commands of the image
-docs/adr/           Architecture decision records
+docs/               Case study, ADRs, roadmap and demo media
+.github/            CI, security scanning, image publishing and Dependabot
 ```
 
 Design decisions are recorded as ADRs:
@@ -125,7 +129,42 @@ npm run simulate
 
 On Windows PowerShell, use `Copy-Item .env.example .env`.
 
-`npm run dev` runs the TypeScript sources directly with Node's native type stripping. `npm run build` compiles them to `dist/` and `npm start` runs the build.
+`npm run dev` runs the TypeScript sources directly with Node's native type stripping and restarts on save. `npm run build` compiles them to `dist/` and `npm start` runs the build.
+
+### Configuration
+
+| Variable                    | Default                     | Meaning                                                                  |
+| --------------------------- | --------------------------- | ------------------------------------------------------------------------ |
+| `BOT_FLOW_FILE`             | `config/flows/default.json` | Active JSON flow                                                         |
+| `SESSION_TTL_MINUTES`       | `30`                        | Conversation session lifetime                                            |
+| `SESSION_DRIVER`            | `memory`                    | `memory` or `redis` (Redis holds sessions, deduplication and rate limit) |
+| `REDIS_URL`                 | `redis://127.0.0.1:6379`    | Redis URL, when `SESSION_DRIVER=redis`                                   |
+| `RATE_LIMIT_WINDOW_SECONDS` | `10`                        | Rate limit window                                                        |
+| `RATE_LIMIT_MAX_MESSAGES`   | `5`                         | Messages a contact may send per window                                   |
+| `LOG_LEVEL`                 | `info`                      | `error`, `warn`, `info` or `debug`                                       |
+| `LOG_MESSAGE_BODY`          | `false`                     | Includes received text in the logs                                       |
+| `LOG_HASH_SECRET`           | empty                       | Keeps the anonymous contact hash stable across restarts                  |
+| `LEAD_STORE_DRIVER`         | `file`                      | `file` (NDJSON), `memory` or `postgres`                                  |
+| `LEAD_STORE_PATH`           | `data/leads.ndjson`         | Lead file of the `file` driver                                           |
+| `DATABASE_URL`              | empty                       | PostgreSQL URL, when `LEAD_STORE_DRIVER=postgres`                        |
+| `HTTP_PORT`                 | `3000`                      | Port for `/health`, `/ready`, `/metrics`, the webhook, API and panel     |
+| `ADMIN_API_TOKEN`           | empty                       | Turns on the read API and the `/admin` panel (24+ characters)            |
+| `METRICS_TOKEN`             | empty                       | Requires this bearer token on `/metrics` (24+ characters)                |
+| `MESSAGING_PROVIDER`        | `wwebjs`                    | `wwebjs` (WhatsApp Web, QR code) or `cloud` (Meta's Cloud API)           |
+| `RECONNECT_INITIAL_SECONDS` | `5`                         | First wait before reconnecting WhatsApp Web                              |
+| `RECONNECT_MAX_SECONDS`     | `60`                        | Longest wait between attempts                                            |
+| `PUPPETEER_EXECUTABLE_PATH` | empty                       | Chromium for WhatsApp Web (the image sets it)                            |
+| `CLOUD_API_ACCESS_TOKEN`    | empty                       | Graph API token                                                          |
+| `CLOUD_API_PHONE_NUMBER_ID` | empty                       | Phone number ID                                                          |
+| `CLOUD_API_APP_SECRET`      | empty                       | App Secret, which signs webhooks                                         |
+| `CLOUD_API_VERIFY_TOKEN`    | empty                       | String Meta sends when verifying the webhook                             |
+| `CLOUD_API_GRAPH_VERSION`   | `v26.0`                     | Graph API version                                                        |
+| `CLOUD_API_WEBHOOK_PATH`    | `/webhook`                  | Webhook path                                                             |
+| `ANTHROPIC_API_KEY`         | empty                       | Turns on `ai_reply` nodes                                                |
+| `AI_MODEL`                  | `claude-opus-5-5`           | Model used by `ai_reply`                                                 |
+| `AI_TIMEOUT_SECONDS`        | `20`                        | Longest wait for each AI answer                                          |
+
+`HEALTH_PORT` is still accepted as the old name of `HTTP_PORT`. Every variable is commented in [`.env.example`](.env.example).
 
 ### Run on WhatsApp Web
 
@@ -155,15 +194,23 @@ CLOUD_API_VERIFY_TOKEN=...       # any string, same as in the dashboard
 CLOUD_API_GRAPH_VERSION=v26.0
 ```
 
-The webhook answers Meta's verification challenge only with the right token, rejects requests whose `X-Hub-Signature-256` does not match (403), caps bodies at 1 MB (413), acknowledges before processing and drops redelivered events by message id (shared through Redis when `SESSION_DRIVER=redis`, so restarts and extra instances agree). Replies retry 429, 5xx, timeouts and network errors with exponential backoff, honouring Meta's `Retry-After`, and each Graph API call times out after 10 seconds. Secrets are read only from environment variables.
+The webhook answers Meta's verification challenge only with the right token, rejects requests whose `X-Hub-Signature-256` does not match (403) and caps bodies at 1 MB (413). It acknowledges before processing, answers 503 before startup and during shutdown so Meta delivers the event again, and drops redelivered events by message id (shared through Redis when `SESSION_DRIVER=redis`, so restarts and extra instances agree). Replies retry 429, 5xx, timeouts and network errors with exponential backoff, honoring Meta's `Retry-After` up to 30 seconds, and each attempt times out after 10 seconds. Secrets are read only from environment variables.
 
 ### Docker Compose
 
 ```bash
+cp .env.example .env
 docker compose up --build
 ```
 
-Compose runs the bot, Redis for sessions and PostgreSQL for leads, with persistent volumes. One HTTP port (3000, `HTTP_PORT`) serves `/health`, `/ready`, `/metrics`, the Cloud API webhook and, with `ADMIN_API_TOKEN`, the admin API and panel. The full variable reference is in [the example environment file](.env.example) and the [Portuguese guide](README.pt-BR.md#3-configure-as-variáveis-de-ambiente).
+Compose runs the bot, Redis for sessions and PostgreSQL for leads, with persistent volumes. One HTTP port (3000, `HTTP_PORT`) serves `/health`, `/ready`, `/metrics`, the Cloud API webhook and, with `ADMIN_API_TOKEN`, the admin API and panel. Compose publishes it on `127.0.0.1` only; put a TLS reverse proxy in front to expose the webhook, the panel or `/metrics`.
+
+### Health and shutdown
+
+- `GET /health` tells whether the process is up (liveness); the image healthcheck uses it on `HTTP_PORT`.
+- `GET /ready` answers `200` only when the channel is connected and, if the bot uses Redis, Redis is reachable (readiness). Point orchestrators and load balancers at it.
+- WhatsApp Web reconnects with exponential backoff up to `RECONNECT_MAX_SECONDS`.
+- On `SIGTERM` the bot stops taking webhooks, finishes the messages already queued (up to 8 seconds), then closes the channel, Redis and the database.
 
 ### Leads in PostgreSQL
 
@@ -243,7 +290,7 @@ Copy [the default JSON flow](config/flows/default.json) and point `BOT_FLOW_FILE
 }
 ```
 
-Node types: `menu`, `input`, `message`, `handoff`, `save_lead` and `ai_reply`. Give every option of a menu a `label` (up to 24 characters) and the Cloud API shows it as reply buttons (up to 3 options of 20 characters) or a list (up to 10); a tap sends the option key, so typing `1` keeps working, and channels without buttons get the text. `messages.unsupported` overrides the reply to images, audio and other media. Input validators: `non_empty`, `positive_integer`, `date_br` and `date_after:<field>`. Messages can interpolate collected fields such as `{{lead.name}}`. Unknown node types, unknown validators, missing fields and dangling `next` references are rejected when the flow loads.
+Node types: `menu`, `input`, `message`, `handoff`, `save_lead` and `ai_reply`. Give every option of a menu a distinct `label` (up to 24 characters) and the Cloud API shows it as reply buttons (up to 3 options of 20 characters) or a list (up to 10); a tap sends the option key, so typing `1` keeps working, and channels without buttons get the text. If Meta rejects the interactive message, the menu goes out as text. `messages.unsupported` overrides the reply to images, audio and other media. Input validators: `non_empty`, `positive_integer`, `date_br` and `date_after:<field>`. Messages can interpolate collected fields such as `{{lead.name}}`. Unknown node types, unknown validators, missing fields and dangling `next` references are rejected when the flow loads.
 
 The [`$schema`](schemas/flow.schema.json) line gives editors such as VS Code autocompletion, inline docs and validation while you write the flow. A test keeps the schema in step with the loader.
 
@@ -272,21 +319,28 @@ AI_TIMEOUT_SECONDS=20
 
 ## Quality
 
-The coverage badge is published by CI from `main`. The build fails if coverage drops below 92% statements, 82% branches, 92% functions or 92% lines. The Redis and PostgreSQL drivers are covered by integration tests that run against service containers in CI (`REDIS_URL`, `DATABASE_URL`) and are skipped locally without them.
+The coverage badge is published by CI from `main`. In CI, with real Redis and PostgreSQL, the build fails below 94% statements, 88% branches, 92% functions or 95% lines. The Redis and PostgreSQL drivers count towards it; without `REDIS_URL` and `DATABASE_URL` their integration tests are skipped and the local floor is lower.
 
 Every pull request runs:
 
-| Job        | Steps                                                                                                                                                    |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `quality`  | ESLint (`typescript-eslint` strict, type-aware, no `any`), Prettier, `tsc --noEmit`, build, Vitest with coverage, production `npm audit` (fails on high) |
-| `docker`   | Multi-stage image build, then boots the container, probes `/health` and runs the simulator inside it                                                     |
-| `security` | CodeQL (`security-extended`) and Gitleaks over the full history, on every push and weekly                                                                |
+| Job        | Steps                                                                                                                                                       |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quality`  | ESLint (`typescript-eslint` strict, type-aware, no `any`), Prettier, `tsc --noEmit`, build, Vitest with coverage, production `npm audit` with no advisories |
+| `docker`   | Multi-stage image build, Trivy image scan, then boots the container, probes `/health`, runs the simulator and checks that Compose creates the schema        |
+| `security` | CodeQL (`security-extended`) and Gitleaks on pull requests and `main`, plus a full-history scan every Monday                                                |
 
-```bash
-npm run check          # lint, format, typecheck, tests
-npm run test:coverage
-npm run audit
-```
+| Command                    | What it does                              |
+| -------------------------- | ----------------------------------------- |
+| `npm run build`            | Compiles TypeScript to `dist/`            |
+| `npm start`                | Runs the build                            |
+| `npm run dev`              | Runs the sources, restarting on save      |
+| `npm run simulate`         | Chats with the default flow in a terminal |
+| `npm run simulate:pousada` | Runs the guesthouse case                  |
+| `npm test`                 | Runs the tests                            |
+| `npm run test:coverage`    | Runs the tests and checks coverage        |
+| `npm run check`            | Lint, formatting, typecheck and tests     |
+| `npm run audit`            | Audits production dependencies            |
+| `npm run format`           | Formats the code with Prettier            |
 
 ## Scope and limitations
 
@@ -294,7 +348,7 @@ npm run audit
 - Leads are personal data. Whatever the driver, they need consent, access control and retention rules; the NDJSON store is for demonstrations only.
 - Redis keeps conversation state, webhook deduplication and the rate limit shared across restarts and instances, but WhatsApp Web authentication still lives on a local volume, so the `wwebjs` channel runs as a single instance.
 - The Cloud API adapter is verified against Meta's documented payloads, not yet against a live production number.
-- On the Cloud API the bot reads texts, button and list taps, and answers media, locations and contacts with a text-only notice; it does not send media. It only replies inside the 24-hour customer service window opened by the contact, so it needs no message templates; proactive messages (reminders, campaigns) are out of scope.
+- On both channels the bot reads texts (and, on the Cloud API, button and list taps) and answers media, locations and contacts with a text-only notice; it does not send media. It only replies inside the 24-hour customer service window opened by the contact, so it needs no message templates; proactive messages (reminders, campaigns) are out of scope.
 
 Delivered phases, decisions and next steps are in the [roadmap (PT-BR)](docs/PLANO-DE-MELHORIAS.md).
 

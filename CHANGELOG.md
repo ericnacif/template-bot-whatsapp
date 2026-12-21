@@ -2,32 +2,51 @@
 
 All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+Versions without a link were built in sequence and published together with the next tagged release, so they have no tag of their own.
+
 ## [3.0.0] - 2026-12-21
 
-Major version: inside the Docker image, `npm run simulate:pousada` became `demo`, and modules no longer import a `config` singleton.
+### Breaking
+
+- Inside the Docker image, `npm run simulate:pousada` became `demo` and `npm run simulate` became `simulate` (the runtime image no longer ships npm), e.g. `docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp demo`.
+- Modules no longer import a `config` singleton: `loadConfig(env)` builds the configuration in the composition root and `createBot`, `createProvider`, `createSessionStore` and `createLeadStore` receive it as an argument.
+- `RateLimiter` is an interface with `consume(userId)`, which resolves to `allowed`, `limited` or `still_limited`; the in-memory class is now `InMemoryRateLimiter`.
+- `RedisSessionStore` takes `{ connection }` (a shared client) or `{ url }`, plus `ttlMs`.
+- `MIN_TOKEN_LENGTH` moved from `http/adminApi.ts` to `http/bearerAuth.ts`.
+- Messages the bot cannot read, which used to be ignored, now get a reply (see below).
 
 ### Added
 
-- Graph API replies retry 429, 5xx, timeouts and network errors with exponential backoff and jitter, honour `Retry-After`, and time out after 10 seconds per attempt.
-- With `SESSION_DRIVER=redis`, Cloud API webhook deduplication lives in Redis (`SET NX EX`), so restarts and parallel instances do not answer the same message twice. Sessions and deduplication share one Redis client.
-- With `SESSION_DRIVER=redis`, the per-contact rate limit is a sliding window in a Redis sorted set, shared by every instance.
-- Cloud API menus as reply buttons (up to 3 options) or lists (up to 10) when every option has a `label`; taps on buttons, list rows and template quick replies arrive as the option key (closes #31).
-- Images, audio, locations and other messages the bot cannot read get a text-only notice (`messages.unsupported` in the flow) instead of silence, and the conversation stays where it was.
+- Graph API replies retry 429, 5xx, timeouts and network errors with exponential backoff and jitter, honor `Retry-After` up to 30 seconds (and give up past that), and time out after 10 seconds per attempt.
+- With `SESSION_DRIVER=redis`, Cloud API webhook deduplication lives in Redis (`SET NX EX`), so restarts and parallel instances do not answer the same message twice. Sessions, deduplication and the rate limit share one Redis client.
+- With `SESSION_DRIVER=redis`, the per-contact rate limit is a sliding window in a Redis sorted set, shared by every instance and timed by Redis's own clock. A contact over the limit gets one notice per burst.
+- Cloud API menus as reply buttons (up to 3 options) or lists (up to 10) when every option has a `label`; taps on buttons, list rows and template quick replies arrive as the option key (closes #31). If Meta rejects the interactive message, the menu is sent as text.
+- Images, audio, locations and other messages the bot cannot read get a text-only notice (`messages.unsupported` in the flow) instead of silence, on both channels, and the conversation stays where it was.
 - `METRICS_TOKEN` (optional, 24+ characters) makes `/metrics` require a bearer token.
 - JSON Schema for flows (`schemas/flow.schema.json`), referenced by every bundled flow through `$schema`, for autocompletion and validation in the editor. A test keeps it in step with the loader.
+- `/ready` also reports Redis, and is not ready while Redis is unreachable.
+
+### Fixed
+
+- With Redis unreachable, commands fail at once instead of waiting forever, so deduplication and rate limiting let messages through as intended and shutdown no longer hangs.
+- Webhooks answer 503 before startup and during shutdown, so Meta delivers the event again instead of it being acknowledged and dropped.
+- Shutdown closes the HTTP server, finishes the queued messages (up to 8 seconds), then closes the channel and the stores.
+- Typing a property name such as `constructor` at a menu is an invalid option, not an error.
+- The loader rejects repeated or padded option labels and blank menu messages, which Meta would refuse.
+- `HTTP_PORT` ignores a leftover `HEALTH_PORT` and rejects ports above 65535. The image healthcheck follows `HTTP_PORT`.
 
 ### Security
 
-- `npm audit --omit=dev` is clean: Puppeteer is overridden to 26 under whatsapp-web.js (dropping `extract-zip`, `proxy-agent` and `basic-ftp`), and `unzipper` and `glob` to fixed versions. CI now fails on high advisories instead of critical only.
-- New `security` workflow: CodeQL (`security-extended`) and Gitleaks over the full history, on every push and weekly. The docker job scans the image with Trivy. Third-party actions are pinned to commits.
-- The runtime image no longer ships npm or corepack, which the bot never uses and whose bundled `tar` carried high CVEs. **Breaking:** inside the container, `npm run simulate:pousada` becomes `demo` (and `npm run simulate` becomes `simulate`), e.g. `docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp demo`.
+- `npm audit --omit=dev` is clean: Puppeteer is overridden to 26 under whatsapp-web.js (dropping `extract-zip`, `proxy-agent` and `basic-ftp`), and `unzipper` and `glob` to fixed versions. CI now fails on any production advisory. A small shim restores the `browser.isConnected()` that whatsapp-web.js still calls.
+- New `security` workflow: CodeQL (`security-extended`) and Gitleaks on pull requests and `main`, plus a full-history scan every Monday or on demand. CI and the release workflow scan the image with Trivy, and a release pushes nothing that fails. Third-party actions are pinned to commits and Dependabot also updates base images.
+- The runtime image no longer ships npm or corepack, which the bot never uses and whose bundled `tar` carried high CVEs.
 - `ADMIN_API_TOKEN` and `METRICS_TOKEN` are compared byte for byte in constant time, with no hash in between.
+- Docker Compose publishes the bot's port on `127.0.0.1` only.
 
 ### Changed
 
-- The environment is read only in the composition root: `loadConfig(env)` is a pure function and modules receive their settings as arguments.
 - Code comments, error messages, metric descriptions, configuration files and this changelog are in English. Conversation texts (flows, bot messages, the admin panel) stay in Brazilian Portuguese.
-- The coverage badge is published by CI from `main` instead of being typed into the README.
+- The coverage badge is published by CI from `main` instead of being typed into the README. Coverage now counts the database drivers, with thresholds close to the measured values.
 - The improvement plan became a public roadmap (`docs/PLANO-DE-MELHORIAS.md`).
 
 ## [2.5.0] - 2026-12-21
@@ -39,7 +58,7 @@ Major version: inside the Docker image, `npm run simulate:pousada` became `demo`
 - ADR 0004: a read-only panel without conversation history.
 - Integration test of the API reading leads from PostgreSQL.
 
-## [2.4.0] - 2026-12-21
+## 2.4.0 - 2026-12-21
 
 ### Added
 
@@ -47,7 +66,7 @@ Major version: inside the Docker image, `npm run simulate:pousada` became `demo`
 - `AiProvider` port and `ClaudeAiProvider` adapter (`@anthropic-ai/sdk`), with low effort, a configurable timeout and a server-side fallback when the model refuses.
 - `ANTHROPIC_API_KEY`, `AI_MODEL` and `AI_TIMEOUT_SECONDS`, and the `examples/pousada-ia/flow.json` example.
 
-## [2.3.0] - 2026-12-21
+## 2.3.0 - 2026-12-21
 
 ### Added
 
@@ -57,7 +76,7 @@ Major version: inside the Docker image, `npm run simulate:pousada` became `demo`
 - Postgres in Docker Compose, with the table created without a manual step; CI checks this and runs the integration tests against a Postgres service.
 - ADR 0003: PostgreSQL leads with jsonb and SQL migrations.
 
-## [2.2.0] - 2026-12-21
+## 2.2.0 - 2026-12-21
 
 ### Added
 
@@ -65,7 +84,7 @@ Major version: inside the Docker image, `npm run simulate:pousada` became `demo`
 - `SessionStore.activeHandoffs(now)` lists contacts with a person. In Redis, a sorted set keeps them so they can be listed and counted without scanning keys.
 - Integration test of the Redis driver, with a Redis service in CI.
 
-## [2.1.0] - 2026-12-21
+## 2.1.0 - 2026-12-21
 
 ### Added
 
@@ -78,7 +97,7 @@ Major version: inside the Docker image, `npm run simulate:pousada` became `demo`
 - The `Dockerfile` build stage runs on the builder's platform, so the arm64 image never compiles TypeScript under emulation.
 - In the image, `npm run simulate` and `npm run simulate:pousada` run the compiled simulator in `dist/`.
 
-## [2.0.0] - 2026-12-21
+## 2.0.0 - 2026-12-21
 
 Major version: the project moved to TypeScript (ES modules), `npm start` now runs the build in `dist/` and some variables changed.
 
@@ -126,7 +145,7 @@ Major version: the project moved to TypeScript (ES modules), `npm start` now run
 - The simulator accepts a flow file.
 - The documentation separates the portfolio version from the commercial roadmap.
 
-## [1.1.0] - 2026-09-15
+## 1.1.0 - 2026-09-15
 
 ### Added
 
@@ -146,3 +165,12 @@ Major version: the project moved to TypeScript (ES modules), `npm start` now run
 ### Removed
 
 - WhatsApp Web cache committed by mistake.
+
+## [1.0.0] - 2026-03-23
+
+First public template: a WhatsApp Web bot in JavaScript with a menu router, a keyword command and AI integration examples.
+
+[3.0.0]: https://github.com/ericnacif/template-bot-whatsapp/compare/v2.5.0...v3.0.0
+[2.5.0]: https://github.com/ericnacif/template-bot-whatsapp/compare/v1.2.0...v2.5.0
+[1.2.0]: https://github.com/ericnacif/template-bot-whatsapp/compare/v1.0.0...v1.2.0
+[1.0.0]: https://github.com/ericnacif/template-bot-whatsapp/releases/tag/v1.0.0

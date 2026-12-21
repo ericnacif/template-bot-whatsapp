@@ -13,7 +13,7 @@ import type { MessageHandler, MessagingProvider } from './provider.ts';
 const GRAPH_API_URL = 'https://graph.facebook.com';
 const MAX_BODY_BYTES = 1024 * 1024;
 /**
- * Longest wait honoured from a `Retry-After` header. Meta asking for more means the retry
+ * Longest wait honored from a `Retry-After` header. Meta asking for more means the retry
  * would fail too, so the send gives up instead of stalling the contact's queue.
  */
 const MAX_RETRY_AFTER_MS = 30_000;

@@ -33,10 +33,10 @@ O que já foi entregue, as decisões por trás de cada etapa e o que vem depois.
 
 - **Configuração injetável.** `loadConfig(env)` é uma função pura e só o ponto de montagem lê o ambiente.
 - **JSON Schema dos fluxos.** `schemas/flow.schema.json`, referenciado pelos fluxos com `$schema`, com autocompletar no editor; um teste mantém o schema alinhado ao carregador.
-- **Cloud API resiliente.** Timeout e retry com backoff exponencial (respeitando o `Retry-After`) na Graph API; deduplicação de webhooks no Redis.
-- **Várias instâncias.** Com Redis, sessões, deduplicação e rate limit são compartilhados por um único cliente.
-- **Menus interativos.** Botões de resposta e listas na Cloud API quando as opções têm `label`; mídia recebe um aviso em vez de silêncio.
-- **Segurança na CI.** `npm audit` de produção zerado e barrando alertas high, CodeQL, Gitleaks no histórico e Trivy na imagem, que deixou de levar npm. Token opcional no `/metrics`.
+- **Cloud API resiliente.** Timeout e retry com backoff exponencial (respeitando o `Retry-After`) na Graph API; deduplicação de webhooks no Redis; 503 antes de subir e no desligamento, para a Meta reenviar.
+- **Várias instâncias.** Com Redis, sessões, deduplicação e rate limit são compartilhados por um único cliente, que falha aberto quando o Redis cai. O desligamento termina as mensagens da fila antes de fechar os stores.
+- **Menus interativos.** Botões de resposta e listas na Cloud API quando as opções têm `label`, com volta ao texto se a Meta recusar; mídia recebe um aviso em vez de silêncio nos dois canais.
+- **Segurança na CI.** `npm audit` de produção zerado e barrando qualquer alerta, CodeQL, Gitleaks e Trivy na imagem (também antes de cada release), que deixou de levar npm. Actions de terceiros fixadas por commit. Token opcional no `/metrics`.
 - **Consistência.** Código, comentários e documentação técnica em inglês; textos da conversa em português. Badge de cobertura publicado pela CI.
 
 ## Próximos passos

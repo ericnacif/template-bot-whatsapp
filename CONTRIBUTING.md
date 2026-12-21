@@ -21,7 +21,7 @@ npm run dev             # run against WhatsApp Web, with auto-reload
 
 ```bash
 npm run check           # lint, format check, typecheck and tests
-npm run test:coverage   # fails below the CI coverage thresholds
+npm run test:coverage   # with REDIS_URL and DATABASE_URL set, applies the CI thresholds
 npm run build
 ```
 
@@ -32,7 +32,7 @@ CI runs the same steps, plus a production dependency audit, CodeQL and Gitleaks,
 - **TypeScript strict.** No explicit `any`; prefer `unknown` plus narrowing. Imports use the `.ts` extension. `enum`, `namespace` and constructor parameter properties are not allowed (`erasableSyntaxOnly`).
 - **Tests next to behavior.** Every change in `src/` comes with a test in `tests/`. Use `FakeProvider` (`tests/fakeProvider.ts`) to drive the bot and `makeMessage` (`tests/helpers.ts`) for incoming messages. Tests never call real external APIs.
 - **Privacy.** Never log phone numbers or message bodies. Use `anonymizeUserId` for correlation.
-- **Configuration.** New settings are read in `loadConfig` (`src/config.ts`), which only the composition root calls; modules receive settings as arguments. They are documented in `.env.example` and in the README variables table. Secrets come only from environment variables.
+- **Configuration.** New settings are read in `loadConfig` (`src/config.ts`), which only the composition root calls; modules receive settings as arguments. They are documented in `.env.example` and in the configuration tables of both READMEs. Secrets come only from environment variables.
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`). A Husky hook runs commitlint locally.
 - **Architecture decisions** that change how the code is organized get a short ADR in [`docs/adr/`](docs/adr/README.md).
 

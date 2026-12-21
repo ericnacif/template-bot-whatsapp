@@ -19,8 +19,9 @@ Pequenos negócios costumam responder repetidamente às mesmas perguntas e perde
 - Leads no PostgreSQL com migrações versionadas, ou em NDJSON e memória para demonstração e testes.
 - Handoff que pausa respostas automáticas por um período configurável.
 - Sessões em memória ou Redis, fila por contato e rate limiting.
-- Endpoints de saúde, reconexão progressiva, logs privados e encerramento seguro.
-- Docker Compose com bot, Redis e volumes persistentes.
+- Endpoints de saúde, reconexão progressiva, logs privados e desligamento que termina as mensagens em andamento.
+- Menus da Cloud API como botões e listas, retry na Graph API, e deduplicação e rate limit compartilhados pelo Redis.
+- Docker Compose com bot, Redis, PostgreSQL e volumes persistentes.
 - Dois canais atrás da mesma porta de mensageria: WhatsApp Cloud API oficial (webhook assinado) e WhatsApp Web.
 - Código em TypeScript strict, com o fluxo validado e tipado no carregamento.
 
@@ -50,9 +51,9 @@ Digite, em sequência: `oi`, `2`, um nome, uma data de entrada, uma data de saí
 
 ## Evidências técnicas
 
-Na versão 3.0.0 (medição de 21/12/2026), a suíte tem 183 testes em 26 arquivos, incluindo testes de integração com Redis e PostgreSQL reais, com 96,9% de cobertura de linhas, 95,4% de statements, 88,7% de branches e 94,5% de funções. A CI falha abaixo de 92/82/92/92 (statements, branches, funções, linhas), roda lint type-aware, typecheck, build e auditoria de produção, analisa o código com CodeQL, o histórico com Gitleaks e a imagem com Trivy, e sobe a imagem Docker para conferir o `/health` e rodar a demo.
+Na versão 3.0.0 (medição de 21/12/2026), a suíte tem 183 testes em 26 arquivos, incluindo testes de integração com Redis e PostgreSQL reais, com 96,9% de cobertura de linhas, 95,4% de statements, 88,7% de branches e 94,5% de funções. A CI falha abaixo de 94/88/92/95 (statements, branches, funções, linhas), roda lint type-aware, typecheck, build e auditoria de produção, analisa o código com CodeQL, o histórico com Gitleaks e a imagem com Trivy, e sobe a imagem Docker para conferir o `/health` e rodar a demo.
 
-As decisões de arquitetura estão em [ADRs](adr/README.md).
+As decisões de arquitetura estão em [ADRs](adr/README.md): [TypeScript e união discriminada](adr/0001-typescript-and-discriminated-union-for-flows.md), [porta de mensageria com dois providers](adr/0002-messaging-port-with-two-providers.md), [leads no PostgreSQL com jsonb](adr/0003-postgres-leads-with-jsonb-and-sql-migrations.md) e [painel só de leitura](adr/0004-read-only-panel-without-conversation-history.md).
 
 Para reproduzir a validação:
 
@@ -70,7 +71,7 @@ Por isso, esta entrega é posicionada como projeto de portfólio e base técnica
 
 ## Próxima etapa comercial
 
-A versão 2.5 já traz imagem publicada para amd64 e arm64, métricas Prometheus, leads no PostgreSQL, passo opcional de IA e painel só de leitura protegido por token. Uma evolução comercial ainda deve incluir mídia e templates na Cloud API, contas por usuário com papéis e trilha de auditoria, alertas sobre as métricas, políticas LGPD (consentimento, retenção e exclusão) e isolamento multiempresa. O raciocínio de cada etapa está no [plano de melhorias](PLANO-DE-MELHORIAS.md).
+A versão 3.0 já traz imagem publicada para amd64 e arm64, métricas Prometheus, leads no PostgreSQL, passo opcional de IA, painel só de leitura protegido por token, menus interativos e estado compartilhado pelo Redis. Uma evolução comercial ainda deve incluir um teste com número de produção, mídia e templates na Cloud API, contas por usuário com papéis e trilha de auditoria, alertas sobre as métricas, políticas LGPD (consentimento, retenção e exclusão) e isolamento multiempresa. As fases entregues e os próximos passos estão no [roadmap](PLANO-DE-MELHORIAS.md).
 
 ## Resumo para portfólio
 

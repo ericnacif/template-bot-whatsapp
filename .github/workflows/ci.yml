@@ -84,7 +84,7 @@ jobs:
                   retention-days: 1
 
             - name: Audit production dependencies
-              run: npm audit --omit=dev --audit-level=high
+              run: npm audit --omit=dev
 
     # Publishes the line coverage of main as a Shields endpoint on the `badges` branch, which
     # holds only that file. The README badge reads it, so the number always comes from CI.

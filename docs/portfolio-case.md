@@ -20,9 +20,10 @@ Small businesses answer the same questions over and over and lose requests that 
 - Human handoff that pauses automatic replies for a configurable period.
 - Sessions in memory or Redis, an ordered queue per contact and rate limiting.
 - Two channels behind one messaging port: the official WhatsApp Cloud API (HMAC-signed webhook) and WhatsApp Web.
-- Health endpoints, reconnect with backoff, private logs and graceful shutdown.
+- Health endpoints, reconnect with backoff, private logs and a shutdown that finishes in-flight messages.
+- Cloud API menus as reply buttons and lists, Graph API retries, and deduplication and rate limiting shared through Redis.
 - Strict TypeScript, with the flow validated and typed when it loads.
-- Docker Compose with the bot, Redis and persistent volumes.
+- Docker Compose with the bot, Redis, PostgreSQL and persistent volumes.
 
 ```mermaid
 flowchart TD
@@ -50,12 +51,14 @@ Type, in order: `oi`, `2`, a name, a check-in date, a check-out date and the num
 
 ## Technical evidence
 
-In version 3.0.0 (measured on 2026-12-21), the suite has 183 tests in 26 files, including integration tests against real Redis and PostgreSQL, with 96.9% line, 95.4% statement, 88.7% branch and 94.5% function coverage. CI fails below 92/82/92/92 (statements, branches, functions, lines), runs type-aware linting, typechecking, the build and a production dependency audit, scans the code with CodeQL, the history with Gitleaks and the image with Trivy, and boots the Docker image to probe `/health` and run the demo.
+In version 3.0.0 (measured on 2026-12-21), the suite has 183 tests in 26 files, including integration tests against real Redis and PostgreSQL, with 96.9% line, 95.4% statement, 88.7% branch and 94.5% function coverage. CI fails below 94/88/92/95 (statements, branches, functions, lines), runs type-aware linting, typechecking, the build and a production dependency audit, scans the code with CodeQL, the history with Gitleaks and the image with Trivy, and boots the Docker image to probe `/health` and run the demo.
 
 Architecture decisions are recorded as [ADRs](adr/README.md):
 
 - [TypeScript and a discriminated union for flows](adr/0001-typescript-and-discriminated-union-for-flows.md)
 - [A messaging port with two providers](adr/0002-messaging-port-with-two-providers.md)
+- [PostgreSQL leads with jsonb and plain SQL migrations](adr/0003-postgres-leads-with-jsonb-and-sql-migrations.md)
+- [A read-only panel without conversation history](adr/0004-read-only-panel-without-conversation-history.md)
 
 To reproduce:
 
@@ -73,7 +76,7 @@ This is a portfolio project and a technical foundation. It does not promise an S
 
 ## Next commercial step
 
-Version 2.5 already ships a published multi-arch image, Prometheus metrics, PostgreSQL leads, an optional AI reply step and a read-only, token-protected panel. A commercial version should still add media and templates on the Cloud API, per-user accounts and roles with an audit log, alerts on top of the metrics, LGPD/GDPR policies (consent, retention, deletion) and multi-tenant isolation. The reasoning behind each step is in the [improvement plan (PT-BR)](PLANO-DE-MELHORIAS.md).
+Version 3.0 already ships a published multi-arch image, Prometheus metrics, PostgreSQL leads, an optional AI reply step, a read-only, token-protected panel, interactive menus and state shared through Redis. A commercial version should still add a run against a production number, media and templates on the Cloud API, per-user accounts and roles with an audit log, alerts on top of the metrics, LGPD/GDPR policies (consent, retention, deletion) and multi-tenant isolation. Delivered phases and next steps are in the [roadmap (PT-BR)](PLANO-DE-MELHORIAS.md).
 
 ## Portfolio summary
 
