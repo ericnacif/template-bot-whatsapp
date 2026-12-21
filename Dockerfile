@@ -31,19 +31,19 @@ RUN apt-get update \
 # Use the system Chromium and never let Puppeteer download one.
 ENV PUPPETEER_SKIP_DOWNLOAD=true \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
-    NODE_ENV=production \
-    NPM_CONFIG_UPDATE_NOTIFIER=false
+    NODE_ENV=production
 
 WORKDIR /app
 
 COPY package*.json ./
-# The image has no source code: the simulator scripts point to the build, so
-# `npm run simulate:pousada` works the same inside and outside the container.
+# npm is only needed to install: removing it (and corepack) keeps unused code with its own
+# CVEs out of the image. `demo` and `simulate` replace `npm run` inside the container.
 RUN npm ci --omit=dev --ignore-scripts \
     && npm cache clean --force \
-    && npm pkg set \
-        'scripts.simulate=node dist/scripts/simulate.js' \
-        'scripts.simulate:pousada=node dist/scripts/simulate.js --flow=examples/pousada/flow.json'
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /root/.npm
+COPY --chmod=755 docker/demo.sh /usr/local/bin/demo
+COPY --chmod=755 docker/simulate.sh /usr/local/bin/simulate
 
 COPY --from=build /app/dist ./dist
 COPY config ./config

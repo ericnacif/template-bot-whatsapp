@@ -15,7 +15,7 @@
 **Teste em 1 comando**, sem clonar o repositório, sem WhatsApp e sem chaves de API:
 
 ```bash
-docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pousada
+docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp demo
 ```
 
 ![Demonstração do fluxo de pousada](docs/demo-pousada.gif)
@@ -188,7 +188,7 @@ O segundo comando executa o caso fictício da **Pousada Serra Verde**, com captu
 Sem Node instalado, a imagem publicada roda a mesma demo:
 
 ```bash
-docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pousada
+docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp demo
 ```
 
 - [Assistir ao vídeo de 32 segundos](docs/demo-pousada.mp4)

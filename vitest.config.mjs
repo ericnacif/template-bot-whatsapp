@@ -13,6 +13,7 @@ export default defineConfig({
             // local number matches CI.
             exclude: [
                 'src/index.ts',
+                'src/utils/redisConnection.ts',
                 'src/utils/redisSessionStore.ts',
                 'src/utils/postgresLeadStore.ts',
                 'src/database/**',

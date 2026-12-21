@@ -88,6 +88,6 @@ jobs:
                   DIGEST: ${{ steps.build.outputs.digest }}
               run: |
                   printf 'oi\n/sair\n' \
-                      | docker run -i --rm "$IMAGE@$DIGEST" npm run simulate:pousada \
+                      | docker run -i --rm "$IMAGE@$DIGEST" demo \
                       | tee simulate.log
                   grep -q 'Pousada Serra Verde' simulate.log
