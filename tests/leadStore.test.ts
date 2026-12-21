@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { Lead } from '../src/domain/types.ts';
-import { FileLeadStore, MemoryLeadStore } from '../src/utils/leadStore.ts';
+import { createLeadStore, FileLeadStore, MemoryLeadStore } from '../src/utils/leadStore.ts';
 
 function lead(id: string, extra: Record<string, string> = {}): Lead {
     return {
@@ -39,5 +39,16 @@ describe('leadStore', () => {
         } finally {
             await fs.rm(directory, { recursive: true, force: true });
         }
+    });
+});
+
+describe('createLeadStore', () => {
+    it('escolhe o driver pela configuração', () => {
+        expect(createLeadStore({ leads: { driver: 'memory', filePath: 'x' } })).toBeInstanceOf(
+            MemoryLeadStore,
+        );
+        const fileStore = createLeadStore({ leads: { driver: 'file', filePath: 'data/x.ndjson' } });
+        if (!(fileStore instanceof FileLeadStore)) throw new Error('driver errado');
+        expect(fileStore.filePath).toMatch(/data[/\\]x\.ndjson$/);
     });
 });

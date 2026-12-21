@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { handleMessage } from '../src/flows/router.ts';
+import { loadFlow } from '../src/config/flowLoader.ts';
+import { createRouter } from '../src/flows/router.ts';
+import { MemoryLeadStore } from '../src/utils/leadStore.ts';
+import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 import { makeMessage } from './helpers.ts';
 
-describe('handleMessage (router)', () => {
+const handleMessage = createRouter({
+    flow: loadFlow('config/flows/default.json'),
+    sessions: new InMemorySessionStore(),
+    leads: new MemoryLeadStore(),
+});
+
+describe('createRouter', () => {
     it('responde ao comando ping', async () => {
         const message = makeMessage('ping', '5511222220001@c.us');
         await handleMessage(message);

@@ -62,6 +62,10 @@ The router delegates commands and conversation state to a configurable flow engi
 
 ```text
 src/
+    index.ts        Composition root: picks the provider, health check, shutdown
+    bot.ts          createBot(): filter → rate limit → per-contact queue → router
+    messaging/      MessagingProvider port and the whatsapp-web.js adapter
+    domain/         Message, session, lead and store contracts
     commands/       Keyword-based command handlers
     config/         Flow loading and validation
     flows/          Router and declarative conversation engine

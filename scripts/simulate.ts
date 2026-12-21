@@ -9,13 +9,23 @@
 import readline from 'node:readline';
 import type { IncomingMessage } from '../src/domain/types.ts';
 
-// A configuração é lida no import, então o ambiente é ajustado antes de carregar o bot.
+// O nível de log é lido no import da configuração; ajusta antes de carregar o bot.
 process.env.LOG_LEVEL ||= 'error';
-const flowArgument = process.argv.find((argument) => argument.startsWith('--flow='));
-if (flowArgument) process.env.BOT_FLOW_FILE = flowArgument.slice('--flow='.length);
 
-const { handleMessage } = await import('../src/flows/router.ts');
+const { config } = await import('../src/config.ts');
+const { loadFlow } = await import('../src/config/flowLoader.ts');
+const { createRouter } = await import('../src/flows/router.ts');
 const { errorMessage } = await import('../src/utils/errors.ts');
+const { createLeadStore } = await import('../src/utils/leadStore.ts');
+const { InMemorySessionStore } = await import('../src/utils/sessionStore.ts');
+
+const flowArgument = process.argv.find((argument) => argument.startsWith('--flow='));
+const flowFile = flowArgument ? flowArgument.slice('--flow='.length) : config.bot.flowFile;
+const handleMessage = createRouter({
+    flow: loadFlow(flowFile),
+    sessions: new InMemorySessionStore(),
+    leads: createLeadStore(config),
+});
 
 // Número fake fixo para a sessão persistir durante a conversa.
 const FAKE_USER = '5511999999999@c.us';
@@ -38,7 +48,7 @@ function makeMessage(body: string): IncomingMessage {
 }
 
 console.log('💬 Simulador do bot (sem WhatsApp). Digite "oi" para começar.');
-if (process.env.BOT_FLOW_FILE) console.log(`   Fluxo: ${process.env.BOT_FLOW_FILE}`);
+console.log(`   Fluxo: ${flowFile}`);
 console.log('   Comandos do simulador: /sair para encerrar.\n');
 rl.prompt();
 

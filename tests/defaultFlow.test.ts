@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { mainMenuFlow } from '../src/flows/mainMenu.ts';
 import { loadFlow } from '../src/config/flowLoader.ts';
+import { configurableFlow } from '../src/flows/configurableFlow.ts';
+import type { IncomingMessage } from '../src/domain/types.ts';
+import { MemoryLeadStore } from '../src/utils/leadStore.ts';
+import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 import { MESSAGES } from '../src/utils/messages.ts';
 import { makeMessage } from './helpers.ts';
 
 // Os textos esperados vêm do próprio fluxo ativo, para o teste não duplicar o conteúdo.
 const flow = loadFlow('config/flows/default.json');
 const text = (nodeId: string) => flow.nodes[nodeId]?.message;
+const dependencies = { flow, sessions: new InMemorySessionStore(), leads: new MemoryLeadStore() };
+const mainMenuFlow = (message: IncomingMessage) => configurableFlow(message, dependencies);
 
 let counter = 0;
 function uniqueUser() {
@@ -14,7 +19,7 @@ function uniqueUser() {
     return `5511000000${counter}@c.us`;
 }
 
-describe('mainMenuFlow', () => {
+describe('fluxo padrão (config/flows/default.json)', () => {
     it('responde com o menu principal ao receber uma palavra-chave de saudação', async () => {
         const message = makeMessage('oi', uniqueUser());
         await mainMenuFlow(message);

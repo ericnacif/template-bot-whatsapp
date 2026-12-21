@@ -49,7 +49,6 @@ template-bot-whatsapp/
 │   ├── flows/
 │   │   ├── types.ts          # Esquema do fluxo (união discriminada por type)
 │   │   ├── router.ts         # Roteador central — toda mensagem passa por aqui
-│   │   ├── mainMenu.ts       # Carrega o fluxo configurado
 │   │   └── configurableFlow.ts # Motor declarativo de atendimento
 │   ├── config/
 │   │   └── flowLoader.ts     # Leitura e validação dos fluxos JSON
@@ -71,7 +70,11 @@ template-bot-whatsapp/
 │   │   └── messageFilter.ts  # Filtro de origens e mensagens ignoradas
 │   ├── domain/
 │   │   └── types.ts          # Mensagem, sessão, lead e contratos dos stores
-│   ├── index.ts              # Ponto de entrada — inicializa o cliente
+│   ├── messaging/
+│   │   ├── provider.ts       # Porta MessagingProvider (onMessage, start, stop)
+│   │   └── wwebjsProvider.ts # Adaptador whatsapp-web.js com reconexão
+│   ├── bot.ts                # createBot: filtro → rate limit → fila → router
+│   ├── index.ts              # Ponto de montagem: provider, health check e shutdown
 │   └── config.ts             # Configuração lida do .env
 ├── config/flows/             # Fluxo padrão em JSON
 ├── examples/pousada/         # Caso demonstrativo completo
