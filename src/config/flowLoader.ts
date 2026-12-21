@@ -103,6 +103,17 @@ function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode
         case 'message':
         case 'save_lead':
             return { type: raw.type, message, next: optionalNext(nodeId, raw.next, nodeIds) };
+        case 'ai_reply':
+            if (!isNonEmptyString(raw.instructions)) {
+                throw new Error(`O node ai_reply "${nodeId}" precisa de instructions (texto).`);
+            }
+            return {
+                type: 'ai_reply',
+                message,
+                instructions: raw.instructions,
+                next: optionalNext(nodeId, raw.next, nodeIds),
+                fallbackMessage: optionalString(owner, 'fallbackMessage', raw.fallbackMessage),
+            };
         case 'handoff':
             return {
                 type: 'handoff',

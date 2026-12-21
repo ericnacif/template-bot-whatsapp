@@ -1,9 +1,12 @@
 import crypto from 'node:crypto';
+import type { AiProvider } from '../ai/provider.ts';
 import type { IncomingMessage, Lead, LeadStore, Session, SessionStore } from '../domain/types.ts';
+import { logWarn } from '../middlewares/logger.ts';
+import { errorMessage } from '../utils/errors.ts';
 import { validateInput } from '../utils/inputValidators.ts';
 import { MESSAGES } from '../utils/messages.ts';
 import { renderTemplate } from '../utils/template.ts';
-import type { Flow } from './types.ts';
+import type { AiReplyNode, Flow } from './types.ts';
 
 const DEFAULT_HANDOFF_MINUTES = 60;
 
@@ -14,6 +17,8 @@ export interface FlowDependencies {
     now?: () => number;
     /** Chamado depois que um lead é salvo (ex.: para métricas). */
     onLeadSaved?: (lead: Lead) => void;
+    /** Provedor dos nodes `ai_reply`. Sem ele, esses nodes avisam o contato e o fluxo segue. */
+    ai?: AiProvider | undefined;
 }
 
 interface FlowContext {
@@ -24,6 +29,7 @@ interface FlowContext {
     leads: LeadStore;
     now: () => number;
     onLeadSaved?: ((lead: Lead) => void) | undefined;
+    ai?: AiProvider | undefined;
 }
 
 function normalized(value: string): string {
@@ -34,9 +40,47 @@ function assertNever(value: never): never {
     throw new Error(`Tipo de node não tratado: ${JSON.stringify(value)}`);
 }
 
+/** A IA não pode responder: avisa o contato e segue para `next`, ou encerra o passo. */
+async function skipAi(node: AiReplyNode, context: FlowContext): Promise<unknown> {
+    const { message, session, sessions, flow } = context;
+    await message.reply(
+        renderTemplate(node.fallbackMessage ?? MESSAGES.aiUnavailable, {
+            lead: session.lead ?? {},
+            flow,
+        }),
+    );
+    if (node.next) return enterNode(node.next, context);
+    session.step = 'idle';
+    await sessions.set(message.from, session);
+    return undefined;
+}
+
+/** Responde a pergunta com a IA e segue para `next`, se houver. */
+async function answerWithAi(
+    node: AiReplyNode,
+    question: string,
+    context: FlowContext,
+): Promise<unknown> {
+    const { ai, message, session, sessions } = context;
+    if (!ai) return skipAi(node, context);
+
+    let answer: string;
+    try {
+        answer = await ai.reply({ instructions: node.instructions, question });
+    } catch (error) {
+        logWarn('ai_reply_failed', { provider: ai.name, error: errorMessage(error) });
+        return skipAi(node, context);
+    }
+
+    await message.reply(answer);
+    if (node.next) return enterNode(node.next, context);
+    await sessions.set(message.from, session);
+    return undefined;
+}
+
 /** Entra no node: envia a mensagem dele e atualiza a sessão conforme o tipo. */
 export async function enterNode(nodeId: string, context: FlowContext): Promise<unknown> {
-    const { flow, message, session, sessions, leads, now, onLeadSaved } = context;
+    const { flow, message, session, sessions, leads, now, onLeadSaved, ai } = context;
     const node = flow.nodes[nodeId];
     if (!node) throw new Error(`O node "${nodeId}" não existe no fluxo "${flow.id}".`);
     const templateContext = { lead: session.lead ?? {}, flow };
@@ -68,6 +112,10 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
         case 'message':
             session.step = node.next ?? 'idle';
             break;
+        case 'ai_reply':
+            if (!ai) return skipAi(node, context);
+            session.step = nodeId;
+            break;
         case 'menu':
         case 'input':
             session.step = nodeId;
@@ -86,12 +134,21 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
  */
 export async function configurableFlow(
     message: IncomingMessage,
-    { flow, sessions, leads, now = () => Date.now(), onLeadSaved }: FlowDependencies,
+    { flow, sessions, leads, now = () => Date.now(), onLeadSaved, ai }: FlowDependencies,
 ): Promise<unknown> {
     const body = message.body.trim();
     const input = normalized(body);
     const session = await sessions.get(message.from);
-    const context: FlowContext = { flow, message, session, sessions, leads, now, onLeadSaved };
+    const context: FlowContext = {
+        flow,
+        message,
+        session,
+        sessions,
+        leads,
+        now,
+        onLeadSaved,
+        ai,
+    };
     const noContext = flow.messages?.noContext ?? MESSAGES.noContext;
 
     if ((flow.triggerWords ?? []).map(normalized).includes(input)) {
@@ -127,6 +184,8 @@ export async function configurableFlow(
         session.lead = { ...session.lead, [node.field]: body };
         return enterNode(node.next, context);
     }
+
+    if (node?.type === 'ai_reply') return answerWithAi(node, body, context);
 
     return message.reply(noContext);
 }

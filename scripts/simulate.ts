@@ -12,6 +12,7 @@ import type { IncomingMessage } from '../src/domain/types.ts';
 // O nível de log é lido no import da configuração; ajusta antes de carregar o bot.
 process.env.LOG_LEVEL ||= 'error';
 
+const { createAiProvider } = await import('../src/ai/index.ts');
 const { config } = await import('../src/config.ts');
 const { loadFlow } = await import('../src/config/flowLoader.ts');
 const { createRouter } = await import('../src/flows/router.ts');
@@ -25,6 +26,7 @@ const handleMessage = createRouter({
     flow: loadFlow(flowFile),
     sessions: new InMemorySessionStore(),
     leads: createLeadStore(config),
+    ai: createAiProvider(config),
 });
 
 // Número fake fixo para a sessão persistir durante a conversa.

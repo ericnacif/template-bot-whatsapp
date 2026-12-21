@@ -14,5 +14,7 @@ Para ver o menu novamente, digite *menu*.`,
 
     rateLimited: `⏳ Você está enviando mensagens muito rápido. Aguarde alguns segundos, por favor.`,
 
+    aiUnavailable: `🤖 O assistente automático está indisponível agora. Vou seguir com o atendimento por aqui.`,
+
     error: `😕 Tive um problema ao processar sua mensagem. Tente novamente em instantes.`,
 } as const;

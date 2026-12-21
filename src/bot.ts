@@ -1,3 +1,5 @@
+import { createAiProvider } from './ai/index.ts';
+import type { AiProvider } from './ai/provider.ts';
 import { config as defaultConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { loadFlow } from './config/flowLoader.ts';
@@ -27,6 +29,8 @@ export interface BotDependencies {
     rateLimiter: RateLimiter;
     router: MessageRouter;
     metrics: BotMetrics;
+    /** Provedor dos nodes `ai_reply`; `undefined` desliga a IA. */
+    ai: AiProvider | undefined;
 }
 
 export interface Bot {
@@ -64,6 +68,7 @@ export function createBot(
             flow: overrides.flow ?? loadFlow(config.bot.flowFile),
             sessions,
             leads,
+            ai: 'ai' in overrides ? overrides.ai : createAiProvider(config),
             onLeadSaved: (lead) => {
                 metrics.leadSaved(lead.flowId);
             },

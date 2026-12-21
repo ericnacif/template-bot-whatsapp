@@ -220,9 +220,30 @@ Copy [the default JSON flow](config/flows/default.json) and point `BOT_FLOW_FILE
 }
 ```
 
-Node types: `menu`, `input`, `message`, `handoff` and `save_lead`. Input validators: `non_empty`, `positive_integer`, `date_br` and `date_after:<field>`. Messages can interpolate collected fields such as `{{lead.name}}`. Unknown node types, unknown validators, missing fields and dangling `next` references are rejected when the flow loads.
+Node types: `menu`, `input`, `message`, `handoff`, `save_lead` and `ai_reply`. Input validators: `non_empty`, `positive_integer`, `date_br` and `date_after:<field>`. Messages can interpolate collected fields such as `{{lead.name}}`. Unknown node types, unknown validators, missing fields and dangling `next` references are rejected when the flow loads.
 
 To add keyword commands, see [src/commands](src/commands).
+
+### AI replies
+
+An `ai_reply` node answers free-form questions with Claude, inside the limits you write in `instructions`. It is off until `ANTHROPIC_API_KEY` is set; without a key, or if the API fails, the contact gets `fallbackMessage` and the flow moves on to `next` (or back to the start), so a missing key never breaks a conversation.
+
+```json
+"faq": {
+    "type": "ai_reply",
+    "message": "Ask me anything about check-in, rooms or breakfast.",
+    "instructions": "You are the front desk of Pousada Serra Verde. Check-in from 2 pm, check-out until noon. Breakfast 7:30-10:30. For prices, ask the guest to talk to a person.",
+    "fallbackMessage": "The assistant is offline. Type *atendente* to reach our team."
+}
+```
+
+Without `next`, the node keeps answering until the contact types a trigger word; with `next`, it answers once and moves on. Each question is a single, stateless request: only the node's instructions and the question are sent, never the phone number or the chat history. Behind the node is an `AiProvider` port, so another model is one adapter away. Try it with `npm run simulate -- --flow=examples/pousada-ia/flow.json`.
+
+```bash
+ANTHROPIC_API_KEY=...        # empty keeps AI off
+AI_MODEL=claude-opus-5-5
+AI_TIMEOUT_SECONDS=20
+```
 
 ## Quality
 

@@ -44,7 +44,7 @@ docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pou
 
 ## 📌 Status do projeto
 
-Versão 2.3.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA ainda não vem ativa.
+Versão 2.4.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA é opcional e fica desligada sem `ANTHROPIC_API_KEY`.
 
 As decisões de arquitetura estão registradas em [ADRs](docs/adr/README.md): [TypeScript e união discriminada para o fluxo](docs/adr/0001-typescript-and-discriminated-union-for-flows.md) [porta de mensageria com dois providers](docs/adr/0002-messaging-port-with-two-providers.md) e [leads no PostgreSQL com jsonb e migrações SQL](docs/adr/0003-postgres-leads-with-jsonb-and-sql-migrations.md).
 
@@ -269,7 +269,25 @@ O arquivo de leads contém dados pessoais. Defina acesso, retenção e consentim
 
 ## 🤖 Integração com IA
 
-A IA não vem ativa nesta versão. O roteiro prevê um tipo de passo `ai_reply` no fluxo JSON, desligado por padrão e com provedor plugável (item 10 do [plano de melhorias](docs/PLANO-DE-MELHORIAS.md)).
+O node `ai_reply` responde perguntas livres com o Claude, dentro dos limites escritos em `instructions`. Ele fica desligado até `ANTHROPIC_API_KEY` ser definida. Sem a chave, ou se a API falhar, o contato recebe o `fallbackMessage` e o fluxo segue para o `next` (ou volta ao início): uma chave ausente nunca quebra a conversa.
+
+```json
+"duvidas": {
+    "type": "ai_reply",
+    "message": "Pode perguntar! Respondo sobre horários, quartos e café da manhã.",
+    "instructions": "Você é a recepção da Pousada Serra Verde. Check-in a partir das 14h, check-out até as 12h. Café das 7h30 às 10h30. Para preços, peça que o cliente fale com um atendente.",
+    "fallbackMessage": "O assistente está indisponível. Digite *atendente* para falar com a equipe."
+}
+```
+
+Sem `next`, o node continua respondendo até o contato digitar uma palavra de gatilho; com `next`, responde uma vez e segue. Cada pergunta é uma chamada independente: vão só as instruções do node e a pergunta, nunca o telefone nem o histórico. Por trás do node há uma porta `AiProvider`, então trocar de modelo é escrever outro adaptador.
+
+```bash
+ANTHROPIC_API_KEY=...        # vazia mantém a IA desligada
+AI_MODEL=claude-opus-5-5
+AI_TIMEOUT_SECONDS=20
+npm run simulate -- --flow=examples/pousada-ia/flow.json
+```
 
 ---
 
@@ -397,14 +415,15 @@ Cada PR roda dois jobs: `quality` (ESLint type-aware sem `any`, Prettier, `tsc`,
 
 ## 📦 Dependências
 
-| Pacote                                                            | Versão  | Descrição                               |
-| ----------------------------------------------------------------- | ------- | --------------------------------------- |
-| [whatsapp-web.js](https://github.com/pedroslopez/whatsapp-web.js) | ^1.34.8 | Interface não oficial para WhatsApp Web |
-| [qrcode-terminal](https://github.com/gtanner/qrcode-terminal)     | ^0.12.0 | Exibe QR Code no terminal               |
-| [dotenv](https://github.com/motdotla/dotenv)                      | ^18.0   | Carrega variáveis de ambiente do `.env` |
-| [redis](https://github.com/redis/node-redis)                      | ^6.4    | Persistência de sessão (driver Redis)   |
-| [pg](https://github.com/brianc/node-postgres)                     | ^8.23   | Leads no PostgreSQL                     |
-| [prom-client](https://github.com/siimon/prom-client)              | ^15.1   | Métricas no formato Prometheus          |
+| Pacote                                                                      | Versão  | Descrição                               |
+| --------------------------------------------------------------------------- | ------- | --------------------------------------- |
+| [whatsapp-web.js](https://github.com/pedroslopez/whatsapp-web.js)           | ^1.34.8 | Interface não oficial para WhatsApp Web |
+| [qrcode-terminal](https://github.com/gtanner/qrcode-terminal)               | ^0.12.0 | Exibe QR Code no terminal               |
+| [dotenv](https://github.com/motdotla/dotenv)                                | ^18.0   | Carrega variáveis de ambiente do `.env` |
+| [redis](https://github.com/redis/node-redis)                                | ^6.4    | Persistência de sessão (driver Redis)   |
+| [pg](https://github.com/brianc/node-postgres)                               | ^8.23   | Leads no PostgreSQL                     |
+| [prom-client](https://github.com/siimon/prom-client)                        | ^15.1   | Métricas no formato Prometheus          |
+| [@anthropic-ai/sdk](https://github.com/anthropics/anthropic-sdk-typescript) | ^1.23   | Respostas com IA (node `ai_reply`)      |
 
 A Cloud API não precisa de SDK: o adaptador usa o `fetch` nativo do Node.
 
@@ -429,8 +448,9 @@ O roteiro está no [plano de melhorias](docs/PLANO-DE-MELHORIAS.md).
 - **v2.0.0:** TypeScript strict, porta de mensageria, adaptador da WhatsApp Cloud API, Node 26 LTS, ADRs e cobertura acima de 90%.
 - **v2.1.0:** imagem Docker publicada no GHCR e demo em 1 comando.
 - **v2.2.0:** métricas no formato Prometheus em `/metrics`.
-- **v2.3.0 (atual):** leads no PostgreSQL, com migrações versionadas.
-- **Próximos:** passo de IA no fluxo e painel web com API de leitura.
+- **v2.3.0:** leads no PostgreSQL, com migrações versionadas.
+- **v2.4.0 (atual):** passo `ai_reply` no fluxo, com o Claude e desligado sem chave.
+- **Próximos:** painel web com API de leitura.
 
 ---
 
