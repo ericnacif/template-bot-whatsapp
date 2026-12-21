@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [3.0.0] - 2026-12-21
+
+Major version: inside the Docker image, `npm run simulate:pousada` became `demo`, and modules no longer import a `config` singleton.
 
 ### Added
 
@@ -24,6 +26,9 @@ All notable changes to this project are documented in this file. The format foll
 ### Changed
 
 - The environment is read only in the composition root: `loadConfig(env)` is a pure function and modules receive their settings as arguments.
+- Code comments, error messages, metric descriptions, configuration files and this changelog are in English. Conversation texts (flows, bot messages, the admin panel) stay in Brazilian Portuguese.
+- The coverage badge is published by CI from `main` instead of being typed into the README.
+- The improvement plan became a public roadmap (`docs/PLANO-DE-MELHORIAS.md`).
 
 ## [2.5.0] - 2026-12-21
 

@@ -12,10 +12,11 @@
 
 # WhatsApp Bot Boilerplate
 
-A TypeScript WhatsApp chatbot with a declarative conversation engine, per-contact sessions, lead capture and human handoff. It runs on the **official WhatsApp Cloud API** or on **WhatsApp Web**, behind the same messaging port.
+A TypeScript WhatsApp chatbot with a declarative conversation engine, per-contact sessions, lead capture and human handoff. It runs on the **official WhatsApp Cloud API** or on **WhatsApp Web**, behind the same messaging port, and ships as a multi-arch Docker image you can try in one command.
 
 [![CI](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/ci.yml/badge.svg)](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/ci.yml)
-![Coverage](https://img.shields.io/badge/coverage-96.3%25%20lines-brightgreen)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fericnacif%2Ftemplate-bot-whatsapp%2Fbadges%2Fcoverage.json)](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/ci.yml)
+[![Security](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/security.yml/badge.svg)](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/security.yml)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-26%20LTS-339933?logo=node.js&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -40,15 +41,16 @@ npm ci
 npm run simulate:pousada
 ```
 
-The image is multi-arch (`linux/amd64` and `linux/arm64`), published to GitHub Container Registry on every release with a signed build provenance attestation and an SBOM. Tags follow the release: `2.1.0`, `2.1`, `2` and `latest`.
+The image is multi-arch (`linux/amd64` and `linux/arm64`), published to GitHub Container Registry on every release with a signed build provenance attestation and an SBOM. Tags follow the release (`3.0.0`, `3.0`, `3`) plus `latest`. Inside the image, `demo` opens the guesthouse flow and `simulate` the default one.
 
 ## Highlights
 
-- **Two channels, one bot.** A `MessagingProvider` port with adapters for the WhatsApp Cloud API (signed webhook + Graph API) and whatsapp-web.js (QR code + reconnect with backoff).
-- **Conversations as data.** Flows are JSON, validated at load time into a typed discriminated union. A broken flow fails on startup, not in the middle of a chat.
-- **Safe by default.** Per-contact ordered queue, rate limiting, HMAC-checked webhooks, anonymized logs that never include phone numbers or message bodies unless you opt in.
-- **Operable.** `/health`, `/ready`, Prometheus `/metrics`, a token-protected admin panel, graceful shutdown, Redis-backed sessions, a multi-arch image on GHCR that CI boots and probes.
-- **Tested.** 136 tests over the bot pipeline, both channel adapters, the flow engine, the HTTP layer and the AI adapter, plus integration tests against real Redis and PostgreSQL in CI.
+- **Two channels, one bot.** A `MessagingProvider` port with adapters for the WhatsApp Cloud API (signed webhook, Graph API with retries, reply buttons and lists) and whatsapp-web.js (QR code + reconnect with backoff).
+- **Conversations as data.** Flows are JSON with a published JSON Schema for editor autocompletion, validated at load time into a typed discriminated union. A broken flow fails on startup, not in the middle of a chat.
+- **Safe by default.** Per-contact ordered queue, rate limiting, HMAC-checked webhooks, anonymized logs that never include phone numbers or message bodies unless you opt in. CodeQL, Gitleaks, Trivy and a clean production `npm audit` in CI.
+- **Scales out.** With Redis, sessions, webhook deduplication and the rate limit are shared, so several instances can run behind a load balancer on the Cloud API.
+- **Operable.** `/health`, `/ready`, Prometheus `/metrics`, a token-protected admin panel, graceful shutdown, a multi-arch image on GHCR without npm that CI scans, boots and probes.
+- **Tested.** Vitest suites over the bot pipeline, both channel adapters, the flow engine, the HTTP layer and the AI adapter, plus integration tests against real Redis and PostgreSQL in CI, with coverage thresholds that fail the build.
 
 ## Architecture
 
@@ -77,7 +79,7 @@ flowchart LR
     Engine --> Leads[(leads<br/>PostgreSQL / NDJSON / memory)]
 ```
 
-`src/index.ts` is a 28-line composition root: it picks the provider from `MESSAGING_PROVIDER`, starts the HTTP server and handles shutdown. Everything else is created by factories and can be replaced in tests.
+`src/index.ts` is the composition root and the only module that reads the environment: it builds the config with `loadConfig()`, picks the provider from `MESSAGING_PROVIDER`, opens the shared Redis connection, starts the HTTP server and handles shutdown. Everything else receives its settings as arguments and can be replaced in tests.
 
 ```text
 src/
@@ -94,9 +96,11 @@ src/
     middlewares/    Structured logging and rate limiting
     utils/          Sessions, queues, leads and input validation
 config/flows/       Default JSON conversation
+schemas/            JSON Schema for flows
 examples/pousada/   Guesthouse demonstration
 tests/              Vitest suites and fixtures
 migrations/         Versioned SQL schema
+docker/             demo and simulate commands of the image
 docs/adr/           Architecture decision records
 ```
 
@@ -134,7 +138,7 @@ Scan the QR code from WhatsApp's **Linked devices** menu. The session is stored 
 
 ### Run on the WhatsApp Cloud API
 
-Set `MESSAGING_PROVIDER=cloud` and the credentials below. Messages arrive on a signed webhook and replies go out through the Graph API, with no browser or QR code.
+Set `MESSAGING_PROVIDER=cloud` and the credentials below. Messages arrive on a signed webhook and replies go out through the Graph API, with no browser or QR code. The adapter follows Meta's documented webhook and Graph API contracts and its tests drive it end to end over HTTP (signed sample payloads in, Graph API requests checked on the way out), but it has not been run against a production number yet: do a run with Meta's test number before going live.
 
 1. Create an app at [developers.facebook.com/apps](https://developers.facebook.com/apps) with the **Connect with customers through WhatsApp** use case.
 2. In **Connect on WhatsApp › API Setup**, click **Generate access token**, note the test number's **Phone number ID** and add your own WhatsApp number as a recipient.
@@ -268,7 +272,7 @@ AI_TIMEOUT_SECONDS=20
 
 ## Quality
 
-Measured on 2026-12-21: **136 tests in 23 files**, coverage of **96.3% lines, 94.7% statements, 86.6% branches and 95.4% functions**. CI fails if coverage drops below 92 / 92 / 82 / 92. The Redis and PostgreSQL drivers are covered by integration tests that run against service containers in CI (`REDIS_URL`, `DATABASE_URL`) and are skipped locally without them.
+The coverage badge is published by CI from `main`. The build fails if coverage drops below 92% statements, 82% branches, 92% functions or 92% lines. The Redis and PostgreSQL drivers are covered by integration tests that run against service containers in CI (`REDIS_URL`, `DATABASE_URL`) and are skipped locally without them.
 
 Every pull request runs:
 
@@ -289,9 +293,10 @@ npm run audit
 - whatsapp-web.js automates WhatsApp Web unofficially and may break or be restricted. Prefer the Cloud API for anything beyond prototypes, and never use either for spam.
 - Leads are personal data. Whatever the driver, they need consent, access control and retention rules; the NDJSON store is for demonstrations only.
 - Redis keeps conversation state, webhook deduplication and the rate limit shared across restarts and instances, but WhatsApp Web authentication still lives on a local volume, so the `wwebjs` channel runs as a single instance.
+- The Cloud API adapter is verified against Meta's documented payloads, not yet against a live production number.
 - On the Cloud API the bot reads texts, button and list taps, and answers media, locations and contacts with a text-only notice; it does not send media. It only replies inside the 24-hour customer service window opened by the contact, so it needs no message templates; proactive messages (reminders, campaigns) are out of scope.
 
-The roadmap and the reasoning behind each step are in the [improvement plan (PT-BR)](docs/PLANO-DE-MELHORIAS.md).
+Delivered phases, decisions and next steps are in the [roadmap (PT-BR)](docs/PLANO-DE-MELHORIAS.md).
 
 ## Contributing
 

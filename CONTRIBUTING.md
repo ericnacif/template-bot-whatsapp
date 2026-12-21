@@ -2,7 +2,7 @@
 
 Thanks for taking the time to contribute. This guide covers how to set up the project, the conventions it follows and what a pull request needs before review.
 
-Issues and pull requests can be written in English or Portuguese.
+Issues and pull requests can be written in English or Portuguese. The code, comments, commit messages and technical docs are in English; the conversation texts (flows, bot messages, the admin panel) are in Brazilian Portuguese, because the bot serves Brazilian businesses.
 
 ## Set up
 
@@ -25,14 +25,14 @@ npm run test:coverage   # fails below the CI coverage thresholds
 npm run build
 ```
 
-CI runs the same steps, plus a production dependency audit and a Docker build that boots the image and probes `/health`.
+CI runs the same steps, plus a production dependency audit, CodeQL and Gitleaks, and a Docker build that Trivy scans and CI boots to probe `/health` and run the demo.
 
 ## Conventions
 
 - **TypeScript strict.** No explicit `any`; prefer `unknown` plus narrowing. Imports use the `.ts` extension. `enum`, `namespace` and constructor parameter properties are not allowed (`erasableSyntaxOnly`).
 - **Tests next to behavior.** Every change in `src/` comes with a test in `tests/`. Use `FakeProvider` (`tests/fakeProvider.ts`) to drive the bot and `makeMessage` (`tests/helpers.ts`) for incoming messages. Tests never call real external APIs.
 - **Privacy.** Never log phone numbers or message bodies. Use `anonymizeUserId` for correlation.
-- **Configuration.** New settings are read in `src/config.ts`, documented in `.env.example` and in the README variables table. Secrets come only from environment variables.
+- **Configuration.** New settings are read in `loadConfig` (`src/config.ts`), which only the composition root calls; modules receive settings as arguments. They are documented in `.env.example` and in the README variables table. Secrets come only from environment variables.
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`). A Husky hook runs commitlint locally.
 - **Architecture decisions** that change how the code is organized get a short ADR in [`docs/adr/`](docs/adr/README.md).
 

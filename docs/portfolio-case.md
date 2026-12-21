@@ -50,7 +50,7 @@ Type, in order: `oi`, `2`, a name, a check-in date, a check-out date and the num
 
 ## Technical evidence
 
-In version 2.0.0 (measured on 2026-12-21), the suite has 99 tests in 18 files, with 94.8% line, 92.4% statement, 83.5% branch and 94.0% function coverage. CI fails below 90/90/80/90, runs type-aware linting, typechecking, the build and a dependency audit, and boots the Docker image to probe `/health`.
+In version 3.0.0 (measured on 2026-12-21), the suite has 179 tests in 25 files, including integration tests against real Redis and PostgreSQL, with 96.9% line, 95.4% statement, 88.7% branch and 94.6% function coverage. CI fails below 92/82/92/92 (statements, branches, functions, lines), runs type-aware linting, typechecking, the build and a production dependency audit, scans the code with CodeQL, the history with Gitleaks and the image with Trivy, and boots the Docker image to probe `/health` and run the demo.
 
 Architecture decisions are recorded as [ADRs](adr/README.md):
 

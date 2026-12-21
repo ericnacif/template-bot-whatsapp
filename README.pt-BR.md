@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/Node.js-26_LTS-339933?style=for-the-badge&logo=node.js&logoColor=white" />
   <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
   <img src="https://img.shields.io/badge/WhatsApp-Cloud_API_%2B_Web-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" />
-  <img src="https://img.shields.io/badge/cobertura-96,3%25_linhas-brightgreen?style=for-the-badge" />
+  <img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fericnacif%2Ftemplate-bot-whatsapp%2Fbadges%2Fcoverage.json&style=for-the-badge" />
   <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" />
 </p>
 
@@ -40,11 +40,11 @@ docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp demo
 - ✅ **Atendimento humano** — pausa automática do bot durante o handoff, acompanhada no painel web
 - ✅ **Saúde, métricas e reconexão** — liveness/readiness, `/metrics` no formato Prometheus e retry progressivo
 - ✅ **Logs estruturados e privados** — identificadores anônimos e corpo oculto por padrão
-- ✅ **Cobertura automatizada** — 136 testes, ESLint type-aware, Prettier, typecheck e limites na CI
+- ✅ **Qualidade automatizada** — testes com limites de cobertura, ESLint type-aware, Prettier, typecheck, CodeQL, Gitleaks e Trivy na CI
 
 ## 📌 Status do projeto
 
-Versão 2.5.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA é opcional e fica desligada sem `ANTHROPIC_API_KEY`.
+Versão 3.0.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA é opcional e fica desligada sem `ANTHROPIC_API_KEY`.
 
 As decisões de arquitetura estão registradas em [ADRs](docs/adr/README.md): [TypeScript e união discriminada para o fluxo](docs/adr/0001-typescript-and-discriminated-union-for-flows.md), [porta de mensageria com dois providers](docs/adr/0002-messaging-port-with-two-providers.md), [leads no PostgreSQL com jsonb e migrações SQL](docs/adr/0003-postgres-leads-with-jsonb-and-sql-migrations.md) e [painel só de leitura, sem histórico de conversas](docs/adr/0004-read-only-panel-without-conversation-history.md).
 
@@ -77,11 +77,12 @@ template-bot-whatsapp/
 │   │   └── ping.ts           # Exemplo de comando por palavra-chave
 │   ├── middlewares/
 │   │   ├── logger.ts         # Logger estruturado (JSON) com níveis
-│   │   └── rateLimiter.ts    # Rate limiting por usuário
+│   │   └── rateLimiter.ts    # Rate limit por contato (memória ou Redis)
 │   ├── utils/
-│   │   ├── messages.ts       # ⭐ Todos os textos do bot em um só lugar
+│   │   ├── messages.ts       # Textos padrão do bot (os da conversa ficam no fluxo)
 │   │   ├── sessionStore.ts   # Sessões em memória com TTL
 │   │   ├── redisSessionStore.ts # Implementação opcional com Redis
+│   │   ├── redisConnection.ts # Cliente Redis compartilhado
 │   │   ├── keyedQueue.ts     # Fila independente por usuário
 │   │   ├── leadStore.ts      # Leads em memória ou NDJSON
 │   │   ├── postgresLeadStore.ts # Leads no PostgreSQL (jsonb)
@@ -92,15 +93,18 @@ template-bot-whatsapp/
 │   ├── messaging/
 │   │   ├── provider.ts       # Porta MessagingProvider (onMessage, start, stop)
 │   │   ├── wwebjsProvider.ts # Adaptador whatsapp-web.js com reconexão
-│   │   ├── cloudApiProvider.ts # Adaptador WhatsApp Cloud API (webhook assinado)
+│   │   ├── cloudApiProvider.ts # Adaptador WhatsApp Cloud API (webhook assinado, botões)
+│   │   ├── deduplicator.ts   # Deduplicação de webhooks (memória ou Redis)
 │   │   └── index.ts          # Escolhe o canal por MESSAGING_PROVIDER
 │   ├── bot.ts                # createBot: filtro → rate limit → fila → router
-│   ├── index.ts              # Ponto de montagem: provider, health check e shutdown
-│   └── config.ts             # Configuração lida do .env
+│   ├── index.ts              # Ponto de montagem: lê o ambiente, provider, Redis e shutdown
+│   └── config.ts             # loadConfig(env): configuração tipada
 ├── config/flows/             # Fluxo padrão em JSON
 ├── examples/pousada/         # Caso demonstrativo completo
 ├── examples/pousada-ia/      # Dúvidas respondidas com IA (ai_reply)
 ├── migrations/               # Esquema SQL versionado
+├── schemas/                  # JSON Schema dos fluxos
+├── docker/                   # Comandos demo e simulate da imagem
 ├── docs/                     # Case, ADRs, GIF, vídeo e captura do painel
 ├── tests/                    # Testes (Vitest)
 ├── tsconfig.json             # TypeScript strict
@@ -413,7 +417,7 @@ O Compose inicia o bot, o Redis (sessões) e o PostgreSQL (leads), preserva aute
 
 ### Imagem publicada
 
-A cada release, o workflow [`release.yml`](.github/workflows/release.yml) publica a imagem no GitHub Container Registry para `linux/amd64` e `linux/arm64`, com atestado de proveniência do build e SBOM. As tags seguem a versão: `2.1.0`, `2.1`, `2` e `latest`.
+A cada release, o workflow [`release.yml`](.github/workflows/release.yml) publica a imagem no GitHub Container Registry para `linux/amd64` e `linux/arm64`, com atestado de proveniência do build e SBOM. As tags seguem a versão (`3.0.0`, `3.0`, `3`) mais `latest`. Dentro da imagem, `demo` abre o fluxo da pousada e `simulate`, o fluxo padrão. A imagem não traz npm.
 
 ```bash
 docker pull ghcr.io/ericnacif/template-bot-whatsapp:latest
@@ -443,9 +447,9 @@ docker pull ghcr.io/ericnacif/template-bot-whatsapp:latest
 
 ## ✅ Qualidade
 
-Medição de 21/12/2026: **136 testes em 23 arquivos**, com cobertura de **96,3% das linhas**, 94,7% dos statements, 86,6% dos branches e 95,4% das funções. A CI falha se a cobertura cair abaixo de 92 / 92 / 82 / 92. Os drivers Redis e PostgreSQL têm testes de integração que rodam na CI contra containers de serviço (`REDIS_URL`, `DATABASE_URL`) e são pulados localmente sem eles.
+O badge de cobertura é publicado pela CI a partir da `main`. O build falha se a cobertura cair abaixo de 92% dos statements, 82% dos branches, 92% das funções ou 92% das linhas. Os drivers Redis e PostgreSQL têm testes de integração que rodam na CI contra containers de serviço (`REDIS_URL`, `DATABASE_URL`) e são pulados localmente sem eles.
 
-Cada PR roda dois jobs: `quality` (ESLint type-aware sem `any`, Prettier, `tsc`, build, testes com cobertura e auditoria de produção) e `docker` (build multi-stage, teste do `/health` e do simulador dentro do container).
+Cada PR roda `quality` (ESLint type-aware sem `any`, Prettier, `tsc`, build, testes com cobertura e `npm audit` de produção, que falha em alertas high), `docker` (build multi-stage, scan da imagem com Trivy, teste do `/health` e do simulador dentro do container) e `security` (CodeQL e Gitleaks sobre todo o histórico, também toda segunda-feira).
 
 ---
 
@@ -467,6 +471,7 @@ A Cloud API não precisa de SDK: o adaptador usa o `fetch` nativo do Node.
 
 ## ⚠️ Limitações e segurança
 
+- O adaptador da Cloud API segue os contratos documentados pela Meta e é testado de ponta a ponta contra eles, mas ainda não rodou com um número de produção. Faça um teste com o número de teste da Meta antes de colocar no ar.
 - O canal `wwebjs` usa automação não oficial do WhatsApp Web e pode ser afetado por mudanças na plataforma. Para operação real, use o canal `cloud`.
 - No canal `cloud` o bot lê textos e toques em botões e listas, e responde mídia, localização e contatos com um aviso de que só entende texto. Ele não envia mídia. Como só responde dentro da janela de 24 horas aberta pelo contato, não precisa de templates de mensagem; mensagens ativas (lembretes, campanhas) estão fora do escopo.
 - Não utilize o projeto para spam ou ações contrárias aos [Termos de Serviço do WhatsApp](https://www.whatsapp.com/legal/terms-of-service).
@@ -479,14 +484,15 @@ A Cloud API não precisa de SDK: o adaptador usa o `fetch` nativo do Node.
 
 ## 🗺️ Roadmap
 
-O roteiro está no [plano de melhorias](docs/PLANO-DE-MELHORIAS.md).
+Fases entregues, decisões e próximos passos estão no [roadmap](docs/PLANO-DE-MELHORIAS.md).
 
 - **v2.0.0:** TypeScript strict, porta de mensageria, adaptador da WhatsApp Cloud API, Node 26 LTS, ADRs e cobertura acima de 90%.
 - **v2.1.0:** imagem Docker publicada no GHCR e demo em 1 comando.
 - **v2.2.0:** métricas no formato Prometheus em `/metrics`.
 - **v2.3.0:** leads no PostgreSQL, com migrações versionadas.
 - **v2.4.0:** passo `ai_reply` no fluxo, com o Claude e desligado sem chave.
-- **v2.5.0 (atual):** API de leitura com token e painel web de atendimento.
+- **v2.5.0:** API de leitura com token e painel web de atendimento.
+- **v3.0.0 (atual):** retry na Graph API, estado compartilhado no Redis (deduplicação e rate limit), botões e listas na Cloud API, JSON Schema dos fluxos, varredura de segurança na CI e imagem sem npm.
 
 ---
 
@@ -499,9 +505,3 @@ Leia o [CONTRIBUTING.md](CONTRIBUTING.md) e veja as issues marcadas com [`good f
 ## 📄 Licença
 
 MIT © [Eric Nacif](https://github.com/ericnacif)
-
----
-
-<p align="center">
-  Se este template te ajudou, deixe uma ⭐ — isso ajuda muito!
-</p>
