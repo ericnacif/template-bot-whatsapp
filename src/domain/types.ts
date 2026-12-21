@@ -32,11 +32,20 @@ export interface Lead extends LeadData {
     createdAt: string;
 }
 
+/** Contato em atendimento humano, com o bot em silêncio. */
+export interface ActiveHandoff {
+    contactId: string;
+    /** Timestamp (ms) em que o bot volta a responder: o fim do handoff ou da sessão. */
+    until: number;
+}
+
 export interface SessionStore {
     get(userId: string): Promise<Session>;
     set(userId: string, data: Session): Promise<Session>;
     reset(userId: string): Promise<void>;
     sweep(): Promise<void>;
+    /** Contatos em atendimento humano em `now`, do que termina primeiro ao último. */
+    activeHandoffs(now: number): Promise<ActiveHandoff[]>;
     disconnect?(): Promise<void>;
 }
 

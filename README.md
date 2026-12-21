@@ -47,7 +47,7 @@ The image is multi-arch (`linux/amd64` and `linux/arm64`), published to GitHub C
 - **Two channels, one bot.** A `MessagingProvider` port with adapters for the WhatsApp Cloud API (signed webhook + Graph API) and whatsapp-web.js (QR code + reconnect with backoff).
 - **Conversations as data.** Flows are JSON, validated at load time into a typed discriminated union. A broken flow fails on startup, not in the middle of a chat.
 - **Safe by default.** Per-contact ordered queue, rate limiting, HMAC-checked webhooks, anonymized logs that never include phone numbers or message bodies unless you opt in.
-- **Operable.** `/health` and `/ready` endpoints, graceful shutdown, Redis-backed sessions, a multi-stage Docker image that CI boots and probes.
+- **Operable.** `/health`, `/ready` and Prometheus `/metrics`, graceful shutdown, Redis-backed sessions, a multi-arch image on GHCR that CI boots and probes.
 - **Tested.** 99 tests over the bot pipeline, both adapters, the flow engine and the HTTP layer.
 
 ## Architecture
@@ -155,6 +155,29 @@ docker compose up --build
 
 Compose runs the bot and Redis with persistent volumes for authentication, sessions and leads. The HTTP server exposes `/health` and `/ready` on port 3000 (`HTTP_PORT`). The full variable reference is in [the example environment file](.env.example) and the [Portuguese guide](README.pt-BR.md#3-configure-as-variáveis-de-ambiente).
 
+### Metrics
+
+`GET /metrics` serves Prometheus text format from the same port. Labels never carry phone numbers or message text.
+
+| Metric                                            | Type      | Meaning                                                  |
+| ------------------------------------------------- | --------- | -------------------------------------------------------- |
+| `whatsapp_bot_messages_received_total`            | counter   | Messages accepted from the channel                       |
+| `whatsapp_bot_messages_failed_total`              | counter   | Messages whose processing failed and got the error reply |
+| `whatsapp_bot_messages_rate_limited_total`        | counter   | Messages blocked by the per-contact rate limit           |
+| `whatsapp_bot_leads_saved_total{flow}`            | counter   | Leads saved, per flow                                    |
+| `whatsapp_bot_handoffs_active`                    | gauge     | Contacts with a human, while the bot stays silent        |
+| `whatsapp_bot_message_processing_seconds`         | histogram | Time from the per-contact queue to the reply             |
+| `whatsapp_bot_process_*`, `whatsapp_bot_nodejs_*` | various   | Node.js process metrics: CPU, memory, event loop lag, GC |
+
+The active handoff gauge reads the session store at scrape time, so it is correct across restarts with Redis. Keep the endpoint on an internal network; a minimal scrape job:
+
+```yaml
+scrape_configs:
+    - job_name: whatsapp-bot
+      static_configs:
+          - targets: ['bot:3000']
+```
+
 ## Customize a conversation
 
 Copy [the default JSON flow](config/flows/default.json) and point `BOT_FLOW_FILE` to it.
@@ -213,7 +236,7 @@ npm run audit
 - Redis keeps conversation state across restarts, but WhatsApp Web authentication still lives on a local volume.
 - The Cloud API adapter handles text messages. Media, templates and interactive buttons are not implemented yet.
 
-Next steps, including Prometheus metrics, PostgreSQL leads and an AI reply step, are in the [improvement plan (PT-BR)](docs/PLANO-DE-MELHORIAS.md).
+Next steps, including PostgreSQL leads and an AI reply step, are in the [improvement plan (PT-BR)](docs/PLANO-DE-MELHORIAS.md).
 
 ## Contributing
 

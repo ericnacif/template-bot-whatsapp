@@ -12,6 +12,8 @@ export interface FlowDependencies {
     sessions: SessionStore;
     leads: LeadStore;
     now?: () => number;
+    /** Chamado depois que um lead é salvo (ex.: para métricas). */
+    onLeadSaved?: (lead: Lead) => void;
 }
 
 interface FlowContext {
@@ -21,6 +23,7 @@ interface FlowContext {
     sessions: SessionStore;
     leads: LeadStore;
     now: () => number;
+    onLeadSaved?: ((lead: Lead) => void) | undefined;
 }
 
 function normalized(value: string): string {
@@ -33,7 +36,7 @@ function assertNever(value: never): never {
 
 /** Entra no node: envia a mensagem dele e atualiza a sessão conforme o tipo. */
 export async function enterNode(nodeId: string, context: FlowContext): Promise<unknown> {
-    const { flow, message, session, sessions, leads, now } = context;
+    const { flow, message, session, sessions, leads, now, onLeadSaved } = context;
     const node = flow.nodes[nodeId];
     if (!node) throw new Error(`O node "${nodeId}" não existe no fluxo "${flow.id}".`);
     const templateContext = { lead: session.lead ?? {}, flow };
@@ -56,6 +59,7 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
                 createdAt: new Date(now()).toISOString(),
             };
             await leads.save(savedLead);
+            onLeadSaved?.(savedLead);
             session.step = node.next ?? 'idle';
             session.lead = {};
             await sessions.set(message.from, session);
@@ -82,12 +86,12 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
  */
 export async function configurableFlow(
     message: IncomingMessage,
-    { flow, sessions, leads, now = () => Date.now() }: FlowDependencies,
+    { flow, sessions, leads, now = () => Date.now(), onLeadSaved }: FlowDependencies,
 ): Promise<unknown> {
     const body = message.body.trim();
     const input = normalized(body);
     const session = await sessions.get(message.from);
-    const context: FlowContext = { flow, message, session, sessions, leads, now };
+    const context: FlowContext = { flow, message, session, sessions, leads, now, onLeadSaved };
     const noContext = flow.messages?.noContext ?? MESSAGES.noContext;
 
     if ((flow.triggerWords ?? []).map(normalized).includes(input)) {
