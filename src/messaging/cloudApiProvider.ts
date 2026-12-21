@@ -131,7 +131,7 @@ export function interactiveMenuPayload(
     return undefined;
 }
 
-/** Lê e confere as credenciais da Cloud API, com um erro claro para cada uma que faltar. */
+/** Reads and checks the Cloud API credentials, with a clear error for each missing one. */
 export function cloudCredentialsFromConfig({ cloud }: Pick<Config, 'cloud'>): CloudApiCredentials {
     const required = {
         accessToken: ['CLOUD_API_ACCESS_TOKEN', cloud.accessToken],
@@ -143,7 +143,7 @@ export function cloudCredentialsFromConfig({ cloud }: Pick<Config, 'cloud'>): Cl
         .filter(([, value]) => !value)
         .map(([name]) => name);
     if (missing.length > 0) {
-        throw new Error(`MESSAGING_PROVIDER=cloud exige as variáveis: ${missing.join(', ')}.`);
+        throw new Error(`MESSAGING_PROVIDER=cloud requires: ${missing.join(', ')}.`);
     }
     return {
         accessToken: cloud.accessToken ?? '',
@@ -155,7 +155,7 @@ export function cloudCredentialsFromConfig({ cloud }: Pick<Config, 'cloud'>): Cl
     };
 }
 
-/** Confere `X-Hub-Signature-256` (HMAC-SHA256 do corpo cru com o app secret) em tempo constante. */
+/** Checks `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the app secret) in constant time. */
 export function isValidSignature(
     rawBody: Buffer,
     header: string | undefined,
@@ -225,10 +225,10 @@ export function extractMessages(payload: unknown): CloudInboundMessage[] {
 }
 
 /**
- * Adaptador para a WhatsApp Cloud API (API oficial da Meta).
+ * Adapter for the WhatsApp Cloud API (Meta's official API).
  *
- * Recebe mensagens por webhook HTTP (verificação `GET` e eventos `POST` assinados)
- * e responde pela Graph API. Não usa navegador nem QR Code.
+ * Receives messages on an HTTP webhook (`GET` verification and signed `POST` events)
+ * and replies through the Graph API. No browser, no QR code.
  */
 export class CloudApiProvider implements MessagingProvider {
     readonly name = 'cloud';
@@ -360,7 +360,7 @@ export class CloudApiProvider implements MessagingProvider {
         }
     }
 
-    /** Verificação do webhook feita pela Meta ao salvar a URL no painel. */
+    /** Webhook verification Meta performs when the URL is saved in the dashboard. */
     private verifyWebhook(request: http.IncomingMessage, response: http.ServerResponse): void {
         const params = new URL(request.url ?? '/', 'http://localhost').searchParams;
         const mode = params.get('hub.mode');

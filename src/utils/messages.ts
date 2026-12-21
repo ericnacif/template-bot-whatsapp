@@ -1,8 +1,8 @@
 /**
- * Textos de sistema, usados quando o fluxo JSON não define uma mensagem própria
- * ou quando a resposta não depende do fluxo (rate limit e erro inesperado).
+ * System texts (in Portuguese, like the conversations), used when the JSON flow does not
+ * define its own message or when the reply does not depend on the flow (rate limit, errors).
  *
- * Os textos da conversa ficam no fluxo ativo (config/flows/*.json).
+ * The conversation texts live in the active flow (config/flows/*.json).
  */
 export const MESSAGES = {
     invalidOption: `⚠️ Opção inválida.

@@ -7,7 +7,7 @@ import {
 } from '../src/middlewares/logger.ts';
 
 describe('logger', () => {
-    it('gera um identificador estável sem expor o número', () => {
+    it('produces a stable identifier without exposing the number', () => {
         const phone = '5511999999999@c.us';
         const first = anonymizeUserId(phone, 'test-secret');
         const second = anonymizeUserId(phone, 'test-secret');
@@ -17,7 +17,7 @@ describe('logger', () => {
         expect(first).toHaveLength(16);
     });
 
-    it('não inclui telefone nem conteúdo da mensagem por padrão', () => {
+    it('leaves out the phone number and message content by default', () => {
         const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
         const phone = '5511999999999@c.us';
         const body = 'meu dado privado';

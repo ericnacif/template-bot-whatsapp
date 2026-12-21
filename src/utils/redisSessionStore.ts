@@ -2,15 +2,15 @@ import type { ActiveHandoff, Session, SessionStore } from '../domain/types.ts';
 import type { RedisClient, RedisConnection } from './redisConnection.ts';
 import { connectRedis } from './redisConnection.ts';
 
-/** Sorted set com os contatos em atendimento humano; o score é quando o bot volta a responder. */
+/** Sorted set of contacts with a person; the score is when the bot answers again. */
 const HANDOFFS_KEY = 'handoffs';
 
 /**
- * Sessões persistidas em Redis, com expiração nativa (TTL).
- * Mesma interface do InMemorySessionStore: os fluxos não sabem qual driver está em uso.
+ * Sessions persisted in Redis, with native expiry (TTL).
+ * Same interface as InMemorySessionStore: flows do not know which driver is in use.
  *
- * Os atendimentos humanos ficam também num sorted set, para listar e contar sem
- * varrer as chaves de sessão.
+ * Human handoffs also go in a sorted set, to list and count them without
+ * scanning the session keys.
  */
 export class RedisSessionStore implements SessionStore {
     private readonly ttlMs: number;
@@ -50,7 +50,7 @@ export class RedisSessionStore implements SessionStore {
             expiration: { type: 'EX', value: this.ttlSeconds },
         });
         if (data.step === 'human_handoff' && data.handoffUntil !== undefined) {
-            // A sessão pode expirar antes do fim do handoff; vale o que vier primeiro.
+            // The session may expire before the handoff ends; whichever comes first wins.
             const until = Math.min(data.handoffUntil, Date.now() + this.ttlMs);
             transaction.zAdd(HANDOFFS_KEY, { score: until, value: userId });
         } else {
@@ -74,7 +74,7 @@ export class RedisSessionStore implements SessionStore {
         return entries.map(({ value, score }) => ({ contactId: value, until: score }));
     }
 
-    /** O Redis expira as chaves sozinho via TTL; nada a varrer. */
+    /** Redis expires the keys through TTL; nothing to sweep. */
     async sweep(): Promise<void> {
         await this.ready;
     }

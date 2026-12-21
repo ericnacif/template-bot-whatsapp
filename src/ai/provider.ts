@@ -1,23 +1,23 @@
 /**
- * Porta de IA: o que o passo `ai_reply` do fluxo precisa de um modelo de linguagem.
+ * AI port: what the flow's `ai_reply` step needs from a language model.
  *
- * O motor do fluxo não conhece o fornecedor; trocar de modelo é escrever outro adaptador.
+ * The flow engine does not know the vendor; switching models means writing another adapter.
  */
 export interface AiReplyRequest {
-    /** Instruções do node: quem o bot é, o que pode responder e em que tom. */
+    /** Node instructions: who the bot is, what it may answer and in which tone. */
     instructions: string;
-    /** Texto enviado pelo contato. */
+    /** Text sent by the contact. */
     question: string;
 }
 
 export interface AiProvider {
-    /** Nome curto do fornecedor, usado em logs. */
+    /** Short vendor name, used in logs. */
     readonly name: string;
-    /** Devolve o texto da resposta. Lança `AiUnavailableError` quando não há resposta utilizável. */
+    /** Returns the answer text. Throws `AiUnavailableError` when there is no usable answer. */
     reply(request: AiReplyRequest): Promise<string>;
 }
 
-/** A IA não respondeu (erro de rede, limite, recusa ou resposta vazia). O fluxo segue sem ela. */
+/** The AI did not answer (network error, rate limit, refusal or empty answer). The flow carries on without it. */
 export class AiUnavailableError extends Error {
     constructor(message: string, options?: ErrorOptions) {
         super(message, options);

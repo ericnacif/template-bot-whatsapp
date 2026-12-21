@@ -12,20 +12,20 @@ const handleMessage = createRouter({
 });
 
 describe('createRouter', () => {
-    it('responde ao comando ping', async () => {
+    it('answers the ping command', async () => {
         const message = makeMessage('ping', '5511222220001@c.us');
         await handleMessage(message);
         expect(message.reply).toHaveBeenCalledTimes(1);
         expect(message.reply.mock.calls[0]?.[0]).toMatch(/pong/i);
     });
 
-    it('reconhece o comando de forma case-insensitive', async () => {
+    it('recognizes the command case-insensitively', async () => {
         const message = makeMessage('PING', '5511222220002@c.us');
         await handleMessage(message);
         expect(message.reply.mock.calls[0]?.[0]).toMatch(/pong/i);
     });
 
-    it('delega para o fluxo de menu quando não é um comando', async () => {
+    it('delegates to the menu flow when it is not a command', async () => {
         const message = makeMessage('oi', '5511222220003@c.us');
         await handleMessage(message);
         expect(message.reply).toHaveBeenCalledTimes(1);

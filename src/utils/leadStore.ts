@@ -5,7 +5,7 @@ import type { Config } from '../config.ts';
 import type { Lead, LeadQuery, LeadStore } from '../domain/types.ts';
 import { PostgresLeadStore } from './postgresLeadStore.ts';
 
-/** Ordena do mais recente para o mais antigo, filtra e corta, como o driver Postgres. */
+/** Sorts newest first, filters and limits, like the Postgres driver. */
 function query(leads: readonly Lead[], { limit, flowId }: LeadQuery): Lead[] {
     return leads
         .filter((lead) => flowId === undefined || lead.flowId === flowId)
@@ -26,7 +26,7 @@ export class MemoryLeadStore implements LeadStore {
     }
 }
 
-/** Grava um lead por linha (NDJSON), com permissão restrita ao dono do processo. */
+/** Writes one lead per line (NDJSON), readable only by the process owner. */
 export class FileLeadStore implements LeadStore {
     readonly filePath: string;
 
@@ -56,7 +56,7 @@ export class FileLeadStore implements LeadStore {
     }
 }
 
-/** Cria o store de leads conforme `LEAD_STORE_DRIVER`. */
+/** Creates the lead store for `LEAD_STORE_DRIVER`. */
 export function createLeadStore({ leads }: Pick<Config, 'leads'>): LeadStore {
     switch (leads.driver) {
         case 'memory':
@@ -65,7 +65,7 @@ export function createLeadStore({ leads }: Pick<Config, 'leads'>): LeadStore {
             return new FileLeadStore({ filePath: leads.filePath });
         case 'postgres':
             if (leads.databaseUrl === undefined) {
-                throw new Error('LEAD_STORE_DRIVER=postgres exige DATABASE_URL.');
+                throw new Error('LEAD_STORE_DRIVER=postgres requires DATABASE_URL.');
             }
             return new PostgresLeadStore({ connectionString: leads.databaseUrl });
     }

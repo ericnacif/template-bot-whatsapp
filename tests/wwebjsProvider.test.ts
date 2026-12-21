@@ -4,7 +4,7 @@ import type { WwebjsClient } from '../src/messaging/wwebjsProvider.ts';
 import { WwebjsProvider } from '../src/messaging/wwebjsProvider.ts';
 import { makeMessage } from './helpers.ts';
 
-/** Imita o Client do whatsapp-web.js: só eventos, initialize e destroy. */
+/** Mimics whatsapp-web.js's Client: events, initialize and destroy only. */
 class FakeClient extends EventEmitter implements WwebjsClient {
     initialize = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
     destroy = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
@@ -28,7 +28,7 @@ describe('WwebjsProvider', () => {
         vi.restoreAllMocks();
     });
 
-    it('fica pronto no evento ready e entrega mensagens ao handler', async () => {
+    it('becomes ready on the ready event and delivers messages to the handler', async () => {
         const handler = vi.fn().mockResolvedValue(undefined);
         provider.onMessage(handler);
         await provider.start();
@@ -42,7 +42,7 @@ describe('WwebjsProvider', () => {
         expect(handler).toHaveBeenCalledWith(message);
     });
 
-    it('não repassa grupos, status nem mensagens próprias', async () => {
+    it('does not forward groups, status updates or own messages', async () => {
         const handler = vi.fn().mockResolvedValue(undefined);
         provider.onMessage(handler);
         await provider.start();
@@ -54,7 +54,7 @@ describe('WwebjsProvider', () => {
         expect(handler).not.toHaveBeenCalled();
     });
 
-    it('reconecta com backoff exponencial até o limite', async () => {
+    it('reconnects with exponential backoff up to the limit', async () => {
         client.initialize.mockRejectedValue(new Error('sem navegador'));
         await provider.start();
         expect(client.initialize).toHaveBeenCalledTimes(1);
@@ -70,7 +70,7 @@ describe('WwebjsProvider', () => {
         expect(client.initialize).toHaveBeenCalledTimes(5);
     });
 
-    it('volta ao atraso inicial depois de conectar e reconecta ao cair', async () => {
+    it('resets to the initial delay after connecting and reconnects on drop', async () => {
         await provider.start();
         client.emit('ready');
 
@@ -81,14 +81,14 @@ describe('WwebjsProvider', () => {
         expect(client.initialize).toHaveBeenCalledTimes(2);
     });
 
-    it('marca como não pronto em falha de autenticação', async () => {
+    it('marks itself not ready on authentication failure', async () => {
         await provider.start();
         client.emit('ready');
         client.emit('auth_failure');
         expect(provider.isReady()).toBe(false);
     });
 
-    it('para de reconectar e destrói o cliente no stop', async () => {
+    it('stops reconnecting and destroys the client on stop', async () => {
         client.initialize.mockRejectedValue(new Error('sem navegador'));
         await provider.start();
 
@@ -100,7 +100,7 @@ describe('WwebjsProvider', () => {
         expect(client.destroy).toHaveBeenCalledOnce();
     });
 
-    it('mostra o QR Code no terminal', () => {
+    it('shows the QR code in the terminal', () => {
         client.emit('qr', 'codigo-qr');
         expect(console.log).toHaveBeenCalled();
     });

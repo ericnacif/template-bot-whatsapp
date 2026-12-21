@@ -10,10 +10,10 @@ interface Entry {
 }
 
 /**
- * Sessões em memória com expiração (TTL).
+ * In-memory sessions with expiry (TTL).
  *
- * Bom para desenvolvimento e para uma única instância. Para sobreviver a
- * reinícios ou rodar várias instâncias, use o driver Redis (mesma interface).
+ * Good for development and a single instance. To survive restarts or run
+ * several instances, use the Redis driver (same interface).
  */
 export class InMemorySessionStore implements SessionStore {
     readonly ttlMs: number;
@@ -23,7 +23,7 @@ export class InMemorySessionStore implements SessionStore {
         this.ttlMs = ttlMs;
     }
 
-    /** Retorna a sessão do usuário, criando uma nova se não existir ou se expirou. */
+    /** Returns the user's session, creating a new one when missing or expired. */
     async get(userId: string): Promise<Session> {
         const now = Date.now();
         const existing = this.sessions.get(userId);
@@ -38,7 +38,7 @@ export class InMemorySessionStore implements SessionStore {
         return data;
     }
 
-    /** Persiste o estado da sessão e renova o TTL. */
+    /** Persists the session state and renews the TTL. */
     async set(userId: string, data: Session): Promise<Session> {
         this.sessions.set(userId, { data, updatedAt: Date.now() });
         return data;
@@ -58,7 +58,7 @@ export class InMemorySessionStore implements SessionStore {
         return active.sort((a, b) => a.until - b.until);
     }
 
-    /** Remove sessões expiradas, evitando crescimento indefinido de memória. */
+    /** Removes expired sessions, so memory does not grow forever. */
     async sweep(): Promise<void> {
         const now = Date.now();
         for (const [userId, entry] of this.sessions) {
@@ -69,7 +69,7 @@ export class InMemorySessionStore implements SessionStore {
     }
 }
 
-/** Cria o store de sessão conforme `SESSION_DRIVER`. */
+/** Creates the session store for `SESSION_DRIVER`. */
 export function createSessionStore(
     { session }: Pick<Config, 'session'>,
     redis?: RedisConnection,

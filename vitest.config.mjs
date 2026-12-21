@@ -8,9 +8,9 @@ export default defineConfig({
             provider: 'v8',
             reporter: ['text', 'json-summary'],
             include: ['src/**/*.ts'],
-            // Ponto de montagem e drivers de banco. Os drivers têm testes de integração, que só
-            // rodam com REDIS_URL e DATABASE_URL (na CI), então ficam fora da conta para o
-            // número local bater com o da CI.
+            // Composition root and database drivers. The drivers have integration tests that only
+            // run with REDIS_URL and DATABASE_URL (in CI), so they stay out of the count and the
+            // local number matches CI.
             exclude: [
                 'src/index.ts',
                 'src/utils/redisSessionStore.ts',
@@ -18,7 +18,7 @@ export default defineConfig({
                 'src/database/**',
                 'src/**/types.ts',
             ],
-            // Perto do medido em 21/12/2026 (94,7 / 86,6 / 95,4 / 96,3): uma queda real quebra a CI.
+            // Close to what was measured; a real drop fails CI.
             thresholds: {
                 statements: 92,
                 branches: 82,

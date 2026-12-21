@@ -48,8 +48,8 @@ async function serve(leads: LeadStore = new MemoryLeadStore()) {
     return { get, sessions, leads };
 }
 
-describe('API de leitura do painel', () => {
-    it('responde 401 sem token ou com token errado, sem vazar dados', async () => {
+describe('Admin read API', () => {
+    it('answers 401 without a token or with a wrong one, leaking no data', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const { get } = await serve();
 
@@ -63,7 +63,7 @@ describe('API de leitura do painel', () => {
         warn.mockRestore();
     });
 
-    it('lista leads com o token, com limite e filtro por fluxo', async () => {
+    it('lists leads with the token, with a limit and a flow filter', async () => {
         const leads = new MemoryLeadStore();
         await leads.save(lead);
         await leads.save({ ...lead, id: 'other', flowId: 'default', createdAt: NOW.toString() });
@@ -82,7 +82,7 @@ describe('API de leitura do painel', () => {
         }
     });
 
-    it('lista os atendimentos humanos ativos', async () => {
+    it('lists the active human handoffs', async () => {
         const { get, sessions } = await serve();
         await sessions.set('5511900000402@c.us', {
             step: 'human_handoff',
@@ -98,7 +98,7 @@ describe('API de leitura do painel', () => {
         });
     });
 
-    it('serve o painel sem token, com CSP restrita e sem dados embutidos', async () => {
+    it('serves the panel without a token, under a strict CSP and with no embedded data', async () => {
         const leads = new MemoryLeadStore();
         await leads.save(lead);
         const { get } = await serve(leads);
@@ -117,7 +117,7 @@ describe('API de leitura do painel', () => {
         expect(html).not.toContain('5511900000401');
     });
 
-    it('recusa um token curto demais', () => {
+    it('rejects a token that is too short', () => {
         expect(() =>
             createAdminRoutes({
                 token: 'curto',
@@ -127,7 +127,7 @@ describe('API de leitura do painel', () => {
         ).toThrow('at least 24 characters');
     });
 
-    it('só entra nas rotas do bot quando ADMIN_API_TOKEN está definido', () => {
+    it('joins the bot routes only when ADMIN_API_TOKEN is set', () => {
         const flow = loadFlow('config/flows/default.json');
         const deps = { flow, leads: new MemoryLeadStore(), sessions: new InMemorySessionStore() };
         const paths = (apiToken: string | undefined) =>
@@ -141,12 +141,12 @@ describe('API de leitura do painel', () => {
     });
 });
 
-// Integração: a API lê do PostgreSQL de verdade quando DATABASE_URL existe (a CI sobe um).
+// Integration: the API reads from a real PostgreSQL when DATABASE_URL is set (CI starts one).
 const connectionString = process.env.DATABASE_URL;
 
-describe.skipIf(!connectionString)('API de leitura com PostgreSQL (integração)', () => {
-    it('lista leads gravados no Postgres', async () => {
-        // Schema próprio: os arquivos de teste rodam em paralelo no mesmo banco.
+describe.skipIf(!connectionString)('Admin read API with PostgreSQL (integration)', () => {
+    it('lists leads stored in Postgres', async () => {
+        // Own schema: test files run in parallel against the same database.
         const admin = new pg.Pool({ connectionString });
         await admin.query('DROP SCHEMA IF EXISTS admin_api_test CASCADE');
         await admin.query('CREATE SCHEMA admin_api_test');

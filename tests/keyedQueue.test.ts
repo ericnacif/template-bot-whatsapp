@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { KeyedQueue } from '../src/utils/keyedQueue.ts';
 
 describe('KeyedQueue', () => {
-    it('processa tarefas da mesma chave na ordem de chegada', async () => {
+    it('runs tasks with the same key in arrival order', async () => {
         const queue = new KeyedQueue();
         const events: string[] = [];
 
@@ -20,7 +20,7 @@ describe('KeyedQueue', () => {
         expect(queue.size()).toBe(0);
     });
 
-    it('mantém chaves diferentes independentes', async () => {
+    it('keeps different keys independent', async () => {
         const queue = new KeyedQueue();
         const events: string[] = [];
         let releaseFirst = (): void => undefined;
@@ -46,7 +46,7 @@ describe('KeyedQueue', () => {
         expect(events).toEqual(['user-2', 'user-1']);
     });
 
-    it('continua a fila mesmo quando uma tarefa falha', async () => {
+    it('keeps the queue going when a task fails', async () => {
         const queue = new KeyedQueue();
         const failure = queue.enqueue('user-1', async () => {
             throw new Error('falha esperada');

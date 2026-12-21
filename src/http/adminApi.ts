@@ -29,13 +29,13 @@ function sendApiJson(response: http.ServerResponse, status: number, body: unknow
 }
 
 /**
- * API de leitura do painel e a página que a consome.
+ * The panel's read API and the page that uses it.
  *
- * - `GET /api/leads?limit=50&flow=<id>`: leads do mais recente ao mais antigo.
- * - `GET /api/handoffs`: contatos em atendimento humano agora.
- * - `GET /admin`: painel web. A página é pública, os dados não: ela pede o token.
+ * - `GET /api/leads?limit=50&flow=<id>`: leads from newest to oldest.
+ * - `GET /api/handoffs`: contacts with a person right now.
+ * - `GET /admin`: web panel. The page is public, the data is not: it asks for the token.
  *
- * A API só lê. O histórico das conversas não é guardado (ver ADR 0004).
+ * The API only reads. Conversation history is not stored (see ADR 0004).
  */
 export function createAdminRoutes({
     token,
@@ -69,7 +69,7 @@ export function createAdminRoutes({
                 const limit = rawLimit === null ? DEFAULT_LIMIT : Number(rawLimit);
                 if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
                     sendApiJson(response, 400, {
-                        error: `limit deve ser um inteiro entre 1 e ${MAX_LIMIT}.`,
+                        error: `limit must be an integer between 1 and ${MAX_LIMIT}.`,
                     });
                     return;
                 }

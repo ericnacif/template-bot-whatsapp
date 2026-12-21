@@ -8,20 +8,20 @@ import { errorMessage } from '../utils/errors.ts';
 const PREFIX = 'whatsapp_bot_';
 
 export interface MetricsOptions {
-    /** Conta os contatos em atendimento humano no momento da coleta. */
+    /** Counts the contacts with a person at scrape time. */
     countActiveHandoffs: () => Promise<number>;
-    /** Métricas padrão do processo Node (CPU, memória, event loop). Ligadas por padrão. */
+    /** Default Node.js process metrics (CPU, memory, event loop). On by default. */
     processMetrics?: boolean;
     /** `METRICS_TOKEN`: when set, scrapes must send it as a bearer token. */
     token?: string | undefined;
 }
 
 /**
- * Métricas do bot no formato Prometheus, servidas em `GET /metrics`.
+ * Bot metrics in Prometheus format, served at `GET /metrics`.
  *
- * Cada bot tem o seu próprio registro, então testes e várias instâncias no
- * mesmo processo não compartilham contadores. Nenhuma métrica leva número de
- * telefone ou texto de mensagem nos labels.
+ * Each bot has its own registry, so tests and several instances in the same
+ * process never share counters. No metric carries a phone number or message
+ * text in its labels.
  */
 export class BotMetrics {
     readonly registry = new Registry();
@@ -38,40 +38,40 @@ export class BotMetrics {
 
         this.received = new Counter({
             name: `${PREFIX}messages_received_total`,
-            help: 'Mensagens recebidas do canal e aceitas para processamento.',
+            help: 'Messages received from the channel and accepted for processing.',
             registers,
         });
         this.failed = new Counter({
             name: `${PREFIX}messages_failed_total`,
-            help: 'Mensagens cujo processamento falhou e geraram a resposta de erro.',
+            help: 'Messages whose processing failed and got the error reply.',
             registers,
         });
         this.limited = new Counter({
             name: `${PREFIX}messages_rate_limited_total`,
-            help: 'Mensagens barradas pelo rate limit por contato.',
+            help: 'Messages blocked by the per-contact rate limit.',
             registers,
         });
         this.leads = new Counter({
             name: `${PREFIX}leads_saved_total`,
-            help: 'Leads salvos, por fluxo.',
+            help: 'Leads saved, per flow.',
             labelNames: ['flow'] as const,
             registers,
         });
         this.duration = new Histogram({
             name: `${PREFIX}message_processing_seconds`,
-            help: 'Tempo para processar uma mensagem, da fila até a resposta.',
+            help: 'Time to process a message, from the queue to the reply.',
             buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
             registers,
         });
         new Gauge({
             name: `${PREFIX}handoffs_active`,
-            help: 'Contatos em atendimento humano, com o bot em silêncio.',
+            help: 'Contacts being handled by a person, with the bot silent.',
             registers,
             async collect() {
                 try {
                     this.set(await countActiveHandoffs());
                 } catch (error) {
-                    // Sem o valor novo, a coleta segue com o último conhecido.
+                    // Without a fresh value, the scrape keeps the last known one.
                     logError('metrics_handoffs_failed', { error: errorMessage(error) });
                 }
             },
@@ -113,7 +113,7 @@ export class BotMetrics {
         this.leads.inc({ flow: flowId });
     }
 
-    /** Inicia a medição do processamento; chame a função devolvida ao terminar. */
+    /** Starts timing the processing; call the returned function when done. */
     startProcessingTimer(): () => void {
         const stop = this.duration.startTimer();
         return () => {

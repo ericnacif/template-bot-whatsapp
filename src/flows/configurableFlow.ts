@@ -15,9 +15,9 @@ export interface FlowDependencies {
     sessions: SessionStore;
     leads: LeadStore;
     now?: () => number;
-    /** Chamado depois que um lead é salvo (ex.: para métricas). */
+    /** Called after a lead is saved (e.g. for metrics). */
     onLeadSaved?: (lead: Lead) => void;
-    /** Provedor dos nodes `ai_reply`. Sem ele, esses nodes avisam o contato e o fluxo segue. */
+    /** Provider for `ai_reply` nodes. Without it, those nodes tell the contact and the flow moves on. */
     ai?: AiProvider | undefined;
 }
 
@@ -37,10 +37,10 @@ function normalized(value: string): string {
 }
 
 function assertNever(value: never): never {
-    throw new Error(`Tipo de node não tratado: ${JSON.stringify(value)}`);
+    throw new Error(`Unhandled node type: ${JSON.stringify(value)}`);
 }
 
-/** A IA não pode responder: avisa o contato e segue para `next`, ou encerra o passo. */
+/** The AI cannot answer: tell the contact and move to `next`, or end the step. */
 async function skipAi(node: AiReplyNode, context: FlowContext): Promise<unknown> {
     const { message, session, sessions, flow } = context;
     await message.reply(
@@ -55,7 +55,7 @@ async function skipAi(node: AiReplyNode, context: FlowContext): Promise<unknown>
     return undefined;
 }
 
-/** Responde a pergunta com a IA e segue para `next`, se houver. */
+/** Answers the question with AI and moves to `next`, if any. */
 async function answerWithAi(
     node: AiReplyNode,
     question: string,
@@ -78,11 +78,11 @@ async function answerWithAi(
     return undefined;
 }
 
-/** Entra no node: envia a mensagem dele e atualiza a sessão conforme o tipo. */
+/** Enters a node: sends its message and updates the session according to its type. */
 export async function enterNode(nodeId: string, context: FlowContext): Promise<unknown> {
     const { flow, message, session, sessions, leads, now, onLeadSaved, ai } = context;
     const node = flow.nodes[nodeId];
-    if (!node) throw new Error(`O node "${nodeId}" não existe no fluxo "${flow.id}".`);
+    if (!node) throw new Error(`Node "${nodeId}" does not exist in flow "${flow.id}".`);
     const templateContext = { lead: session.lead ?? {}, flow };
 
     switch (node.type) {
@@ -140,8 +140,8 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
 }
 
 /**
- * Motor declarativo: interpreta a mensagem recebida de acordo com o node atual
- * da sessão e o fluxo JSON carregado.
+ * Declarative engine: interprets the incoming message according to the session's
+ * current node and the loaded JSON flow.
  */
 export async function configurableFlow(
     message: IncomingMessage,

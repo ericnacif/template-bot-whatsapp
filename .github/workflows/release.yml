@@ -1,7 +1,7 @@
 name: Publish image
 
-# Publica a imagem no GitHub Container Registry a cada release.
-# `workflow_dispatch` permite republicar uma versão sem criar outra release.
+# Publishes the image to GitHub Container Registry on every release.
+# `workflow_dispatch` republishes a version without cutting another release.
 on:
     release:
         types: [published]
@@ -43,7 +43,7 @@ jobs:
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
 
-            # v2.1.0 → 2.1.0, 2.1, 2 e latest. Execução manual na main → main e sha-<curto>.
+            # v2.1.0 → 2.1.0, 2.1, 2 and latest. A manual run on main → main and sha-<short>.
             - name: Image metadata
               id: meta
               uses: docker/metadata-action@v6
@@ -82,7 +82,7 @@ jobs:
                   subject-digest: ${{ steps.build.outputs.digest }}
                   push-to-registry: true
 
-            # Mesmo teste que um visitante faria: baixar a imagem publicada e abrir a demo.
+            # The same check a visitor would do: pull the published image and open the demo.
             - name: Smoke test the published image
               env:
                   DIGEST: ${{ steps.build.outputs.digest }}

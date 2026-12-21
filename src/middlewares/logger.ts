@@ -1,5 +1,5 @@
 /**
- * Logger estruturado com níveis: cada linha sai como JSON, pronta para coleta.
+ * Structured, levelled logger: each line is JSON, ready for collection.
  */
 import crypto from 'node:crypto';
 import type { Config, LogLevel } from '../config.ts';
@@ -36,7 +36,7 @@ export const logWarn = (message: string, meta?: LogMeta): void => emit('warn', m
 export const logError = (message: string, meta?: LogMeta): void => emit('error', message, meta);
 export const logDebug = (message: string, meta?: LogMeta): void => emit('debug', message, meta);
 
-/** Registra uma mensagem recebida sem expor o número e, por padrão, sem o conteúdo. */
+/** Logs an incoming message without the phone number and, by default, without its content. */
 export function logMessage(message: Pick<IncomingMessage, 'from' | 'body'>): void {
     const { body } = message;
     const meta: LogMeta = {
@@ -51,7 +51,7 @@ export function logMessage(message: Pick<IncomingMessage, 'from' | 'body'>): voi
     logInfo('message_received', meta);
 }
 
-/** HMAC curto e estável do identificador, para correlacionar logs sem guardar o telefone. */
+/** Short, stable HMAC of the identifier, to correlate logs without storing the phone number. */
 export function anonymizeUserId(userId: string, secret = runtimeHashSecret): string {
     return crypto.createHmac('sha256', secret).update(userId).digest('hex').slice(0, 16);
 }

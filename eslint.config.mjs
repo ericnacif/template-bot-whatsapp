@@ -27,9 +27,9 @@ export default tseslint.config(
                 'error',
                 { ignoreArrowShorthand: true },
             ],
-            // Implementações assíncronas de interfaces (ex.: store em memória) não precisam de await.
+            // Async implementations of interfaces (e.g. in-memory stores) need no await.
             '@typescript-eslint/require-await': 'off',
-            // Em variáveis de ambiente, texto vazio também significa "não definido".
+            // For environment variables, an empty string also means "not set".
             '@typescript-eslint/prefer-nullish-coalescing': [
                 'error',
                 { ignorePrimitives: { string: true } },
@@ -39,7 +39,7 @@ export default tseslint.config(
     {
         files: ['tests/**/*.ts'],
         rules: {
-            // Mocks do Vitest são passados por referência nas asserções.
+            // Vitest mocks are passed by reference in assertions.
             '@typescript-eslint/unbound-method': 'off',
         },
     },

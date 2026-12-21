@@ -30,7 +30,7 @@ function setup() {
     return { bot, provider, metrics };
 }
 
-/** Lê o valor de uma série no texto de exposição do Prometheus. */
+/** Reads a series value from the Prometheus exposition text. */
 function sample(exposition: string, series: string): number | undefined {
     const line = exposition.split('\n').find((item) => item.startsWith(`${series} `));
     return line === undefined ? undefined : Number(line.slice(series.length + 1));
@@ -40,8 +40,8 @@ async function say(provider: FakeProvider, from: string, ...bodies: string[]): P
     for (const body of bodies) await provider.deliver(makeMessage(body, from));
 }
 
-describe('métricas Prometheus', () => {
-    it('conta mensagens, leads, rate limit e atendimentos humanos de uma conversa', async () => {
+describe('Prometheus metrics', () => {
+    it('counts messages, leads, rate limiting and handoffs from a conversation', async () => {
         const { provider, metrics } = setup();
         const guest = '5511900000101@c.us';
         const other = '5511900000102@c.us';
@@ -59,7 +59,7 @@ describe('métricas Prometheus', () => {
         expect(sample(text, 'whatsapp_bot_message_processing_seconds_count')).toBe(8);
     });
 
-    it('conta falhas de processamento', async () => {
+    it('counts processing failures', async () => {
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const metrics = new BotMetrics({
             countActiveHandoffs: async () => 0,
@@ -82,7 +82,7 @@ describe('métricas Prometheus', () => {
         errorSpy.mockRestore();
     });
 
-    it('mantém a coleta de pé quando a contagem de handoffs falha', async () => {
+    it('keeps scraping when counting handoffs fails', async () => {
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const metrics = new BotMetrics({
             countActiveHandoffs: () => Promise.reject(new Error('redis fora do ar')),
@@ -96,7 +96,7 @@ describe('métricas Prometheus', () => {
         errorSpy.mockRestore();
     });
 
-    it('serve /metrics no formato de texto do Prometheus, com métricas do processo', async () => {
+    it('serves /metrics in Prometheus text format, with process metrics', async () => {
         const provider = new FakeProvider();
         const bot = createBot(provider, {
             flow,

@@ -7,8 +7,8 @@ import { configurableFlow } from './configurableFlow.ts';
 export type MessageRouter = (message: IncomingMessage) => Promise<unknown>;
 
 /**
- * Roteador central: registra a mensagem, procura um comando por palavra-chave
- * e, se não houver, entrega a mensagem ao fluxo ativo.
+ * Central router: logs the message, looks for a keyword command and, when
+ * there is none, hands the message to the active flow.
  */
 export function createRouter(dependencies: FlowDependencies): MessageRouter {
     return (message) => {

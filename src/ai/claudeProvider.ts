@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { AiProvider, AiReplyRequest } from './provider.ts';
 import { AiUnavailableError } from './provider.ts';
 
-/** Regras fixas, somadas às instruções de cada node. */
+/** Fixed rules, added to the instructions of each node. The bot answers customers in Brazilian Portuguese. */
 const CHANNEL_RULES = [
     'Você responde clientes pelo WhatsApp, em português do Brasil.',
     'Seja breve: no máximo 3 parágrafos curtos, sem títulos nem tabelas. Use *negrito* do WhatsApp só se ajudar.',
@@ -14,15 +14,15 @@ export interface ClaudeProviderOptions {
     apiKey: string;
     model: string;
     timeoutMs: number;
-    /** Permite injetar um `fetch` nos testes, sem chamar a API real. */
+    /** Injects a `fetch` in tests, so the real API is never called. */
     fetch?: typeof globalThis.fetch;
 }
 
 /**
- * Adaptador para a API da Anthropic (Claude).
+ * Adapter for the Anthropic API (Claude).
  *
- * Cada pergunta é uma chamada independente: o bot não guarda nem envia o
- * histórico da conversa, só as instruções do node e a pergunta do contato.
+ * Each question is an independent call: the bot neither stores nor sends the
+ * conversation history, only the node instructions and the contact's question.
  */
 export class ClaudeAiProvider implements AiProvider {
     readonly name = 'claude';
@@ -40,9 +40,9 @@ export class ClaudeAiProvider implements AiProvider {
             response = await this.client.beta.messages.create({
                 model: this.model,
                 max_tokens: 2048,
-                // Respostas curtas de atendimento: pouco raciocínio, menos espera e menor custo.
+                // Short customer service answers: little reasoning, less waiting and lower cost.
                 output_config: { effort: 'low' },
-                // Se o modelo recusar por política, a API tenta de novo num modelo alternativo.
+                // If the model refuses on policy grounds, the API retries on a fallback model.
                 betas: ['server-side-fallback-2026-07-01'],
                 fallbacks: 'default',
                 system: [
@@ -52,28 +52,28 @@ export class ClaudeAiProvider implements AiProvider {
                 messages: [{ role: 'user', content: question }],
             });
         } catch (error) {
-            // Erros de conexão e de tempo também são APIError, mas sem status HTTP.
+            // Connection and timeout errors are APIErrors too, but without an HTTP status.
             if (error instanceof Anthropic.APIError && error.status !== undefined) {
                 throw new AiUnavailableError(
-                    `A API da Anthropic falhou (${String(error.status)}).`,
+                    `The Anthropic API failed (${String(error.status)}).`,
                     {
                         cause: error,
                     },
                 );
             }
-            throw new AiUnavailableError('Não foi possível falar com a API da Anthropic.', {
+            throw new AiUnavailableError('Could not reach the Anthropic API.', {
                 cause: error,
             });
         }
 
         if (response.stop_reason === 'refusal') {
-            throw new AiUnavailableError('O modelo recusou a pergunta.');
+            throw new AiUnavailableError('The model refused the question.');
         }
         const text = response.content
             .flatMap((block) => (block.type === 'text' ? [block.text] : []))
             .join('')
             .trim();
-        if (text === '') throw new AiUnavailableError('O modelo devolveu uma resposta vazia.');
+        if (text === '') throw new AiUnavailableError('The model returned an empty answer.');
         return text;
     }
 }

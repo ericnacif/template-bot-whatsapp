@@ -1,6 +1,6 @@
 /**
- * Serializa tarefas pela chave informada, mantendo usuários diferentes em paralelo.
- * Evita que duas mensagens do mesmo usuário alterem a mesma sessão ao mesmo tempo.
+ * Serializes tasks by key, while different users run in parallel.
+ * Keeps two messages from the same user from changing the same session at once.
  */
 export class KeyedQueue {
     private readonly pending = new Map<string, Promise<unknown>>();

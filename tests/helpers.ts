@@ -5,7 +5,7 @@ export type FakeMessage = IncomingMessage & {
     reply: ReturnType<typeof vi.fn<(text: string) => Promise<unknown>>>;
 };
 
-/** Mensagem falsa, suficiente para exercitar os fluxos sem conectar a um canal real. */
+/** Fake message, enough to exercise flows without a real channel. */
 export function makeMessage(body: string, from = '551199999999@c.us'): FakeMessage {
     return {
         from,

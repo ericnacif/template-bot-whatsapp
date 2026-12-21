@@ -22,7 +22,7 @@ function hasValidator(name: string): name is keyof typeof validators {
     return Object.hasOwn(validators, name);
 }
 
-/** Converte `DD/MM/AAAA` em timestamp UTC, ou `null` se a data não existir. */
+/** Converts `DD/MM/YYYY` to a UTC timestamp, or `null` when the date does not exist. */
 function parseDateBr(value: string): number | null {
     const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
     if (!match) return null;
@@ -44,8 +44,8 @@ export function dateBrToTimestamp(value: string | undefined): number | null {
 }
 
 /**
- * Informa se o nome corresponde a um validador conhecido.
- * Aceita os validadores fixos e a forma `date_after:<campo>`.
+ * Tells whether the name matches a known validator.
+ * Accepts the fixed validators and the `date_after:<field>` form.
  */
 export function isKnownValidator(name: unknown): name is ValidatorName {
     if (typeof name !== 'string') return false;
@@ -67,6 +67,6 @@ export function validateInput(
         return timestamp !== null && referenceTimestamp !== null && timestamp > referenceTimestamp;
     }
 
-    if (!hasValidator(validatorName)) throw new Error(`Validador desconhecido: ${validatorName}`);
+    if (!hasValidator(validatorName)) throw new Error(`Unknown validator: ${validatorName}`);
     return validators[validatorName](normalizedValue);
 }

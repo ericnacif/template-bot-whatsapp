@@ -4,7 +4,7 @@ export function isPrivateChat(from = ''): boolean {
     return from.endsWith('@c.us') || from.endsWith('@lid');
 }
 
-/** Ignora grupos, status, mensagens próprias, origens não privadas e textos vazios. */
+/** Ignores groups, status updates, our own messages, non-private chats and empty texts. */
 export function shouldIgnore(message: Partial<IncomingMessage> = {}): boolean {
     const from = message.from ?? '';
     if (from.endsWith('@g.us')) return true;

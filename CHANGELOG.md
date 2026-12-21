@@ -1,6 +1,6 @@
 # Changelog
 
-Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
+All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
@@ -25,117 +25,117 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 ## [2.5.0] - 2026-12-21
 
-### Adicionado
+### Added
 
-- API de leitura protegida por token (`ADMIN_API_TOKEN`): `GET /api/leads` (limite e filtro por fluxo) e `GET /api/handoffs`. Token comparado em tempo constante; sem token configurado, as rotas não existem.
-- Painel web em `/admin`, sem dependências nem build: leads recentes e contatos em atendimento humano, atualizados a cada 15 s, com CSP restrita por hash e tema claro e escuro.
-- ADR 0004: painel só de leitura, sem histórico de conversas.
-- Teste de integração da API lendo leads do PostgreSQL.
+- Token-protected read API (`ADMIN_API_TOKEN`): `GET /api/leads` (limit and flow filter) and `GET /api/handoffs`. The token is compared in constant time; without it the routes do not exist.
+- Web panel at `/admin`, with no dependencies or build step: recent leads and contacts with a person, refreshed every 15 s, under a strict hash-based CSP, in light and dark themes.
+- ADR 0004: a read-only panel without conversation history.
+- Integration test of the API reading leads from PostgreSQL.
 
 ## [2.4.0] - 2026-12-21
 
-### Adicionado
+### Added
 
-- Node `ai_reply`: responde perguntas livres com o Claude, dentro das `instructions` do node. Sem `ANTHROPIC_API_KEY`, ou se a API falhar, envia o `fallbackMessage` e segue para o `next` sem quebrar a conversa.
-- Porta `AiProvider` e adaptador `ClaudeAiProvider` (`@anthropic-ai/sdk`), com esforço baixo, timeout configurável e fallback do lado do servidor quando o modelo recusa.
-- Variáveis `ANTHROPIC_API_KEY`, `AI_MODEL` e `AI_TIMEOUT_SECONDS`, e o exemplo `examples/pousada-ia/flow.json`.
+- `ai_reply` node: answers free-form questions with Claude, within the node's `instructions`. Without `ANTHROPIC_API_KEY`, or when the API fails, it sends `fallbackMessage` and moves to `next` without breaking the conversation.
+- `AiProvider` port and `ClaudeAiProvider` adapter (`@anthropic-ai/sdk`), with low effort, a configurable timeout and a server-side fallback when the model refuses.
+- `ANTHROPIC_API_KEY`, `AI_MODEL` and `AI_TIMEOUT_SECONDS`, and the `examples/pousada-ia/flow.json` example.
 
 ## [2.3.0] - 2026-12-21
 
-### Adicionado
+### Added
 
-- Driver `LEAD_STORE_DRIVER=postgres` (`DATABASE_URL`): colunas fixas para a origem do lead e `jsonb` para os campos de cada fluxo.
-- Migrações SQL versionadas em `migrations/`, aplicadas quando o bot sobe, cada uma numa transação e sob advisory lock.
-- `LeadStore.list({ limit, flowId })` em todos os drivers, e os ganchos `init`/`close` chamados no início e no fim do bot.
-- Postgres no Docker Compose, com a tabela criada sem passo manual; a CI confere isso e roda os testes de integração com um Postgres de serviço.
-- ADR 0003: leads no PostgreSQL com jsonb e migrações SQL.
+- `LEAD_STORE_DRIVER=postgres` (`DATABASE_URL`): fixed columns for where the lead came from and `jsonb` for each flow's fields.
+- Versioned SQL migrations in `migrations/`, applied on startup, each in a transaction and under an advisory lock.
+- `LeadStore.list({ limit, flowId })` in every driver, and `init`/`close` hooks called when the bot starts and stops.
+- Postgres in Docker Compose, with the table created without a manual step; CI checks this and runs the integration tests against a Postgres service.
+- ADR 0003: PostgreSQL leads with jsonb and SQL migrations.
 
 ## [2.2.0] - 2026-12-21
 
-### Adicionado
+### Added
 
-- `GET /metrics` no formato do Prometheus: mensagens recebidas, com falha e barradas pelo rate limit, leads salvos por fluxo, atendimentos humanos ativos, histograma do tempo de processamento e métricas do processo Node.
-- `SessionStore.activeHandoffs(now)` lista os contatos em atendimento humano. No Redis, um sorted set guarda os atendimentos para listar e contar sem varrer chaves.
-- Teste de integração do driver Redis, com um Redis de serviço na CI.
+- `GET /metrics` in Prometheus format: messages received, failed and rate limited, leads saved per flow, active human handoffs, a processing time histogram and Node.js process metrics.
+- `SessionStore.activeHandoffs(now)` lists contacts with a person. In Redis, a sorted set keeps them so they can be listed and counted without scanning keys.
+- Integration test of the Redis driver, with a Redis service in CI.
 
 ## [2.1.0] - 2026-12-21
 
-### Adicionado
+### Added
 
-- Imagem Docker publicada no GitHub Container Registry a cada release (`ghcr.io/ericnacif/template-bot-whatsapp`), para `linux/amd64` e `linux/arm64`, com atestado de proveniência do build e SBOM.
-- Demo em 1 comando: `docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pousada`.
-- O job `docker` da CI também roda o simulador dentro da imagem.
+- Docker image published to GitHub Container Registry on every release (`ghcr.io/ericnacif/template-bot-whatsapp`), for `linux/amd64` and `linux/arm64`, with build provenance attestation and SBOM.
+- One-command demo: `docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pousada`.
+- The CI `docker` job also runs the simulator inside the image.
 
-### Alterado
+### Changed
 
-- O estágio de build do `Dockerfile` roda na plataforma de quem constrói, para a imagem arm64 não compilar TypeScript sob emulação.
-- Na imagem, `npm run simulate` e `npm run simulate:pousada` rodam o simulador compilado em `dist/`.
+- The `Dockerfile` build stage runs on the builder's platform, so the arm64 image never compiles TypeScript under emulation.
+- In the image, `npm run simulate` and `npm run simulate:pousada` run the compiled simulator in `dist/`.
 
 ## [2.0.0] - 2026-12-21
 
-Versão major: o projeto virou TypeScript (ES modules), `npm start` passou a rodar o build em `dist/` e algumas variáveis mudaram.
+Major version: the project moved to TypeScript (ES modules), `npm start` now runs the build in `dist/` and some variables changed.
 
-### Adicionado
+### Added
 
-- Adaptador para a **WhatsApp Cloud API** oficial: webhook com verificação `GET`, assinatura `X-Hub-Signature-256` conferida em tempo constante, limite de 1 MB, descarte de eventos reenviados e respostas pela Graph API (v26.0).
-- Porta `MessagingProvider` e `MESSAGING_PROVIDER=wwebjs|cloud` para escolher o canal.
-- `createBot(provider, deps)`: filtro, rate limit, fila por contato, router e resposta de falha, com dependências criadas por fábricas.
-- Validação completa do fluxo no carregamento: tipos de node, validadores, `field` e `next` de inputs, referências e tipos de cada campo.
-- ADRs em `docs/adr/`, `CONTRIBUTING.md`, templates de issue e de PR, e o case de portfólio em inglês.
-- Job de typecheck e build na CI, e teste do `/health` na imagem Docker.
+- Adapter for the official **WhatsApp Cloud API**: webhook with `GET` verification, `X-Hub-Signature-256` checked in constant time, a 1 MB limit, dropping of redelivered events and replies through the Graph API (v26.0).
+- `MessagingProvider` port and `MESSAGING_PROVIDER=wwebjs|cloud` to pick the channel.
+- `createBot(provider, deps)`: filter, rate limit, per-contact queue, router and error reply, with dependencies built by factories.
+- Full flow validation on load: node types, validators, input `field` and `next`, references and the type of every field.
+- ADRs in `docs/adr/`, `CONTRIBUTING.md`, issue and PR templates, and the portfolio case study in English.
+- Typecheck and build job in CI, and a `/health` test on the Docker image.
 
-### Alterado
+### Changed
 
-- Todo o código e os testes em **TypeScript strict**, com `typescript-eslint` type-aware e `any` proibido. O fluxo é uma união discriminada por `type`.
-- Node.js 26 LTS (suporte até abril de 2029) na CI, no `.nvmrc`, no Docker e em `engines`.
-- `Dockerfile` multi-stage: a imagem de runtime leva só `dist/`, os fluxos e as dependências de produção.
-- `npm run dev` e o simulador rodam o TypeScript direto no Node; `npm run build` compila para `dist/` e `npm start` roda o build.
-- `HTTP_PORT` substitui `HEALTH_PORT` (o nome antigo continua aceito). O mesmo servidor serve `/health`, `/ready` e o webhook; o `/ready` informa o provider.
-- O filtro de grupos e status passou para o adaptador do WhatsApp Web.
-- Dependências: redis 6, dotenv 18, ESLint 10, Vitest 5, commitlint 21.
-- Limites de cobertura da CI elevados para 90/80/90/90 (statements, branches, funções, linhas).
+- All code and tests in **strict TypeScript**, with type-aware `typescript-eslint` and `any` forbidden. The flow is a union discriminated by `type`.
+- Node.js 26 LTS (supported until April 2029) in CI, `.nvmrc`, Docker and `engines`.
+- Multi-stage `Dockerfile`: the runtime image carries only `dist/`, the flows and production dependencies.
+- `npm run dev` and the simulator run TypeScript directly on Node; `npm run build` compiles to `dist/` and `npm start` runs the build.
+- `HTTP_PORT` replaces `HEALTH_PORT` (the old name is still accepted). One server serves `/health`, `/ready` and the webhook; `/ready` reports the provider.
+- The group and status filter moved into the WhatsApp Web adapter.
+- Dependencies: redis 6, dotenv 18, ESLint 10, Vitest 5, commitlint 21.
+- CI coverage thresholds raised to 90/80/90/90 (statements, branches, functions, lines).
 
-### Removido
+### Removed
 
-- `src/flows/iaFlow.js` comentado, as chaves `config.ai` e as variáveis de IA. A IA volta como passo do fluxo (fase 2 do plano).
-- `HEALTH_ENABLED`: o servidor HTTP sempre sobe, porque o webhook depende dele.
-- Textos de conversa duplicados em `messages.ts`.
+- The commented-out `src/flows/iaFlow.js`, the `config.ai` keys and the AI variables. AI came back as a flow step in 2.4.0.
+- `HEALTH_ENABLED`: the HTTP server always starts, because the webhook depends on it.
+- Conversation texts duplicated in `messages.ts`.
 
 ## [1.2.0] - 2026-09-15
 
-### Adicionado
+### Added
 
-- Motor declarativo de conversas configurado por JSON.
-- Case fictício de pousada com demonstração em GIF, PNG e vídeo.
-- Captura de leads em memória ou arquivo NDJSON.
-- Pausa do bot para transferência ao atendimento humano.
-- Endpoints `/health` e `/ready` e reconexão com espera progressiva.
-- Docker Compose com Redis e volumes persistentes.
-- Relatório de cobertura com limites mínimos na CI.
+- Declarative conversation engine configured by JSON.
+- Fictional guesthouse case with a GIF, PNG and video demo.
+- Lead capture in memory or in an NDJSON file.
+- Bot pause for handing the chat over to a person.
+- `/health` and `/ready` endpoints and reconnection with progressive backoff.
+- Docker Compose with Redis and persistent volumes.
+- Coverage report with minimum thresholds in CI.
 
-### Alterado
+### Changed
 
-- O fluxo padrão passou a usar o mesmo motor configurável do case.
-- O simulador aceita a seleção de um arquivo de fluxo.
-- A documentação separa claramente a versão de portfólio do roadmap comercial.
+- The default flow uses the same configurable engine as the case.
+- The simulator accepts a flow file.
+- The documentation separates the portfolio version from the commercial roadmap.
 
 ## [1.1.0] - 2026-09-15
 
-### Adicionado
+### Added
 
-- Fila por usuário para preservar a ordem das mensagens.
-- Anonimização dos identificadores nos logs.
-- Validação estrita das variáveis de ambiente.
-- Testes de fila, filtros, privacidade e configuração.
-- Dependabot e verificação do Docker na CI.
-- Arquivos de licença e política de segurança.
+- Per-user queue to keep messages in order.
+- Anonymized identifiers in logs.
+- Strict validation of environment variables.
+- Tests for the queue, filters, privacy and configuration.
+- Dependabot and a Docker check in CI.
+- License and security policy files.
 
-### Alterado
+### Changed
 
-- Docker executado como usuário sem privilégios e sem instalar dependências de desenvolvimento.
-- Dependências diretas atualizadas para versões compatíveis mais recentes.
-- Documentação reposicionada como boilerplate, com limitações explícitas.
+- Docker runs as an unprivileged user and without development dependencies.
+- Direct dependencies updated to the latest compatible versions.
+- Documentation repositioned as a boilerplate, with explicit limitations.
 
-### Removido
+### Removed
 
-- Cache gerado pelo WhatsApp Web que havia sido versionado por engano.
+- WhatsApp Web cache committed by mistake.

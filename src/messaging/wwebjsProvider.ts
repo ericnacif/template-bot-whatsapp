@@ -7,7 +7,7 @@ import { errorMessage } from '../utils/errors.ts';
 import { shouldIgnore } from '../utils/messageFilter.ts';
 import type { MessageHandler, MessagingProvider } from './provider.ts';
 
-/** Parte do `Client` do whatsapp-web.js que o adaptador usa; permite testar sem navegador. */
+/** The part of whatsapp-web.js's `Client` the adapter uses; lets tests run without a browser. */
 export interface WwebjsClient {
     on(event: 'qr', listener: (qr: string) => void): unknown;
     on(event: 'ready' | 'auth_failure', listener: () => void): unknown;
@@ -37,8 +37,8 @@ function createDefaultClient(browserPath: string | undefined): WwebjsClient {
 }
 
 /**
- * Adaptador para o WhatsApp Web (whatsapp-web.js): QR Code no terminal,
- * sessão local persistida e reconexão com backoff exponencial.
+ * Adapter for WhatsApp Web (whatsapp-web.js): QR code in the terminal,
+ * a persisted local session and reconnection with exponential backoff.
  */
 export class WwebjsProvider implements MessagingProvider {
     readonly name = 'wwebjs';
@@ -90,7 +90,7 @@ export class WwebjsProvider implements MessagingProvider {
 
     private bindEvents(): void {
         this.client.on('qr', (qr) => {
-            console.log('\n📱 Escaneie o QR Code abaixo com o seu WhatsApp:\n');
+            console.log('\n📱 Scan the QR code below with WhatsApp (Linked devices):\n');
             qrcode.generate(qr, { small: true });
         });
 
@@ -103,7 +103,7 @@ export class WwebjsProvider implements MessagingProvider {
         this.client.on('auth_failure', () => {
             this.ready = false;
             logError('auth_failure', {
-                hint: 'Apague a pasta .wwebjs_auth e escaneie o QR Code de novo.',
+                hint: 'Delete the .wwebjs_auth folder and scan the QR code again.',
             });
         });
 
@@ -113,7 +113,7 @@ export class WwebjsProvider implements MessagingProvider {
             this.scheduleReconnect();
         });
 
-        // Grupos, status, canais e mensagens próprias não são conversas com clientes.
+        // Groups, status updates, channels and our own messages are not customer conversations.
         this.client.on('message', (message) => {
             if (shouldIgnore(message)) return;
             void this.handler?.(message);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera os materiais visuais da demonstração fictícia de pousada."""
+"""Generates the visuals of the fictional guesthouse demo (texts in Portuguese, like the bot)."""
 
 from pathlib import Path
 import subprocess

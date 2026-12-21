@@ -28,21 +28,21 @@ function isNodeType(value: unknown): value is NodeType {
 
 function optionalString(owner: string, key: string, value: unknown): string | undefined {
     if (value === undefined) return undefined;
-    if (typeof value !== 'string') throw new Error(`${owner}: "${key}" deve ser um texto.`);
+    if (typeof value !== 'string') throw new Error(`${owner}: "${key}" must be text.`);
     return value;
 }
 
 function optionalPositiveNumber(owner: string, key: string, value: unknown): number | undefined {
     if (value === undefined) return undefined;
     if (typeof value !== 'number' || !(value > 0)) {
-        throw new Error(`${owner}: "${key}" deve ser um número positivo.`);
+        throw new Error(`${owner}: "${key}" must be a positive number.`);
     }
     return value;
 }
 
 function requireNext(nodeId: string, value: unknown, nodeIds: Set<string>): string {
     if (!isNonEmptyString(value) || !nodeIds.has(value)) {
-        throw new Error(`O node "${nodeId}" aponta para "${String(value)}", que não existe.`);
+        throw new Error(`Node "${nodeId}" points to "${String(value)}", which does not exist.`);
     }
     return value;
 }
@@ -53,24 +53,26 @@ function optionalNext(nodeId: string, value: unknown, nodeIds: Set<string>): str
 
 function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode {
     if (!isObject(raw) || !isNodeType(raw.type)) {
-        throw new Error(`O node "${nodeId}" possui um type inválido.`);
+        throw new Error(`Node "${nodeId}" has an invalid type.`);
     }
-    const owner = `O node "${nodeId}"`;
+    const owner = `Node "${nodeId}"`;
     if (typeof raw.message !== 'string') {
-        throw new Error(`${owner} precisa de uma message (texto).`);
+        throw new Error(`${owner} needs a message (text).`);
     }
     const message = raw.message;
 
     switch (raw.type) {
         case 'menu': {
             if (!isObject(raw.options) || Object.keys(raw.options).length === 0) {
-                throw new Error(`${owner} é um menu e precisa de options.`);
+                throw new Error(`${owner} is a menu and needs options.`);
             }
             const options: Record<string, MenuOption> = {};
             for (const [key, option] of Object.entries(raw.options)) {
                 const next = isObject(option) ? option.next : undefined;
                 if (!isNonEmptyString(next) || !nodeIds.has(next)) {
-                    throw new Error(`Uma opção de "${nodeId}" aponta para um node inexistente.`);
+                    throw new Error(
+                        `An option of "${nodeId}" points to a node that does not exist.`,
+                    );
                 }
                 const label = isObject(option) ? option.label : undefined;
                 if (
@@ -92,15 +94,15 @@ function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode
         }
         case 'input': {
             if (!isNonEmptyString(raw.field)) {
-                throw new Error(`O node input "${nodeId}" precisa de um field (string).`);
+                throw new Error(`Input node "${nodeId}" needs a field (string).`);
             }
             if (raw.next === undefined) {
-                throw new Error(`O node input "${nodeId}" precisa de um next.`);
+                throw new Error(`Input node "${nodeId}" needs a next.`);
             }
             if (raw.validator !== undefined && !isKnownValidator(raw.validator)) {
-                const known = [...Object.keys(validators), 'date_after:<campo>'].join(', ');
+                const known = [...Object.keys(validators), 'date_after:<field>'].join(', ');
                 throw new Error(
-                    `O node "${nodeId}" usa o validador desconhecido ${JSON.stringify(raw.validator)}. Use um destes: ${known}.`,
+                    `Node "${nodeId}" uses the unknown validator ${JSON.stringify(raw.validator)}. Use one of: ${known}.`,
                 );
             }
             return {
@@ -117,7 +119,7 @@ function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode
             return { type: raw.type, message, next: optionalNext(nodeId, raw.next, nodeIds) };
         case 'ai_reply':
             if (!isNonEmptyString(raw.instructions)) {
-                throw new Error(`O node ai_reply "${nodeId}" precisa de instructions (texto).`);
+                throw new Error(`ai_reply node "${nodeId}" needs instructions (text).`);
             }
             return {
                 type: 'ai_reply',
@@ -140,38 +142,38 @@ function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode
 }
 
 /**
- * Valida um fluxo vindo de JSON e devolve o fluxo tipado.
- * Qualquer erro de configuração aparece aqui, no carregamento, e não no meio de uma conversa.
+ * Validates a flow parsed from JSON and returns the typed flow.
+ * Any configuration error shows up here, on load, and never in the middle of a conversation.
  */
 export function validateFlow(raw: unknown): Flow {
-    if (!isObject(raw)) throw new Error('O fluxo deve ser um objeto JSON.');
-    if (!isNonEmptyString(raw.id)) throw new Error('O fluxo precisa de um id.');
-    if (!isNonEmptyString(raw.initialStep)) throw new Error('O fluxo precisa de um initialStep.');
-    if (!isObject(raw.nodes)) throw new Error('O fluxo precisa de um objeto nodes.');
+    if (!isObject(raw)) throw new Error('The flow must be a JSON object.');
+    if (!isNonEmptyString(raw.id)) throw new Error('The flow needs an id.');
+    if (!isNonEmptyString(raw.initialStep)) throw new Error('The flow needs an initialStep.');
+    if (!isObject(raw.nodes)) throw new Error('The flow needs a nodes object.');
 
     const nodeIds = new Set(Object.keys(raw.nodes));
     if (!nodeIds.has(raw.initialStep)) {
-        throw new Error(`O initialStep "${raw.initialStep}" não existe em nodes.`);
+        throw new Error(`initialStep "${raw.initialStep}" does not exist in nodes.`);
     }
     if (raw.triggerWords !== undefined && !isStringArray(raw.triggerWords)) {
-        throw new Error('O fluxo: "triggerWords" deve ser uma lista de textos.');
+        throw new Error('The flow: "triggerWords" must be a list of strings.');
     }
 
     let handoff: Flow['handoff'];
     if (raw.handoff !== undefined) {
-        if (!isObject(raw.handoff)) throw new Error('O fluxo: "handoff" deve ser um objeto.');
+        if (!isObject(raw.handoff)) throw new Error('The flow: "handoff" must be an object.');
         const { node, keywords, durationMinutes } = raw.handoff;
         if (node !== undefined && (!isNonEmptyString(node) || !nodeIds.has(node))) {
-            throw new Error(`O handoff aponta para ${JSON.stringify(node)}, que não existe.`);
+            throw new Error(`The handoff points to ${JSON.stringify(node)}, which does not exist.`);
         }
         if (keywords !== undefined && !isStringArray(keywords)) {
-            throw new Error('O handoff: "keywords" deve ser uma lista de textos.');
+            throw new Error('The handoff: "keywords" must be a list of strings.');
         }
         handoff = {
             node,
             keywords,
             durationMinutes: optionalPositiveNumber(
-                'O handoff',
+                'The handoff',
                 'durationMinutes',
                 durationMinutes,
             ),
@@ -180,11 +182,11 @@ export function validateFlow(raw: unknown): Flow {
 
     let messages: Flow['messages'];
     if (raw.messages !== undefined) {
-        if (!isObject(raw.messages)) throw new Error('O fluxo: "messages" deve ser um objeto.');
+        if (!isObject(raw.messages)) throw new Error('The flow: "messages" must be an object.');
         messages = {
-            noContext: optionalString('O fluxo', 'messages.noContext', raw.messages.noContext),
+            noContext: optionalString('The flow', 'messages.noContext', raw.messages.noContext),
             unsupported: optionalString(
-                'O fluxo',
+                'The flow',
                 'messages.unsupported',
                 raw.messages.unsupported,
             ),
@@ -198,7 +200,7 @@ export function validateFlow(raw: unknown): Flow {
 
     return {
         id: raw.id,
-        name: optionalString('O fluxo', 'name', raw.name),
+        name: optionalString('The flow', 'name', raw.name),
         initialStep: raw.initialStep,
         triggerWords: raw.triggerWords,
         messages,
@@ -214,22 +216,18 @@ export function loadFlow(filePath: string): Flow {
     try {
         content = fs.readFileSync(resolvedPath, 'utf8');
     } catch (error) {
-        throw new Error(
-            `Não foi possível carregar o fluxo em ${resolvedPath}: ${errorMessage(error)}`,
-            { cause: error },
-        );
+        throw new Error(`Could not load the flow at ${resolvedPath}: ${errorMessage(error)}`, {
+            cause: error,
+        });
     }
 
     let parsed: unknown;
     try {
         parsed = JSON.parse(content);
     } catch (error) {
-        throw new Error(
-            `O fluxo em ${resolvedPath} não contém JSON válido: ${errorMessage(error)}`,
-            {
-                cause: error,
-            },
-        );
+        throw new Error(`The flow at ${resolvedPath} is not valid JSON: ${errorMessage(error)}`, {
+            cause: error,
+        });
     }
     return validateFlow(parsed);
 }

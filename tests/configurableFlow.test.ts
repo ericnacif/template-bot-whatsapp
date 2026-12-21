@@ -23,8 +23,8 @@ async function send(body: string, user: string, dependencies: Omit<FlowDependenc
     return message;
 }
 
-describe('configurableFlow — exemplo de pousada', () => {
-    it('captura e salva uma solicitação de reserva completa', async () => {
+describe('configurableFlow — guesthouse example', () => {
+    it('captures and saves a complete booking request', async () => {
         const dependencies = setup();
         const user = '5511999990001@c.us';
 
@@ -55,7 +55,7 @@ describe('configurableFlow — exemplo de pousada', () => {
         });
     });
 
-    it('rejeita uma data inválida sem avançar o fluxo', async () => {
+    it('rejects an invalid date without moving the flow', async () => {
         const dependencies = setup();
         const user = '5511999990002@c.us';
         await send('menu', user, dependencies);
@@ -69,7 +69,7 @@ describe('configurableFlow — exemplo de pousada', () => {
         expect(valid.reply).toHaveBeenCalledWith(expect.stringContaining('saída'));
     });
 
-    it('exige que a saída seja posterior à entrada', async () => {
+    it('requires check-out after check-in', async () => {
         const dependencies = setup();
         const user = '5511999990006@c.us';
         await send('menu', user, dependencies);
@@ -84,7 +84,7 @@ describe('configurableFlow — exemplo de pousada', () => {
         expect(valid.reply).toHaveBeenCalledWith(expect.stringContaining('hóspedes'));
     });
 
-    it('pausa respostas durante o atendimento humano e menu reativa o bot', async () => {
+    it('pauses replies during a human handoff and menu brings the bot back', async () => {
         const dependencies = setup();
         const user = '5511999990003@c.us';
         await send('menu', user, dependencies);
@@ -99,7 +99,7 @@ describe('configurableFlow — exemplo de pousada', () => {
         expect(resumed.reply).toHaveBeenCalledWith(expect.stringContaining('Pousada Serra Verde'));
     });
 
-    it('aceita uma palavra-chave de atendimento humano em qualquer etapa', async () => {
+    it('accepts a handoff keyword at any step', async () => {
         const dependencies = setup();
         const user = '5511999990004@c.us';
 
@@ -107,7 +107,7 @@ describe('configurableFlow — exemplo de pousada', () => {
         expect(handoff.reply).toHaveBeenCalledWith(expect.stringContaining('Atendimento humano'));
     });
 
-    it('avisa quando uma opção de menu não existe', async () => {
+    it('warns when a menu option does not exist', async () => {
         const dependencies = setup();
         const user = '5511999990005@c.us';
         await send('menu', user, dependencies);

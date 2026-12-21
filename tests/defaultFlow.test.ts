@@ -7,7 +7,7 @@ import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 import { MESSAGES } from '../src/utils/messages.ts';
 import { makeMessage } from './helpers.ts';
 
-// Os textos esperados vêm do próprio fluxo ativo, para o teste não duplicar o conteúdo.
+// Expected texts come from the active flow itself, so the test does not duplicate content.
 const flow = loadFlow('config/flows/default.json');
 const text = (nodeId: string) => flow.nodes[nodeId]?.message;
 const dependencies = { flow, sessions: new InMemorySessionStore(), leads: new MemoryLeadStore() };
@@ -19,20 +19,20 @@ function uniqueUser() {
     return `5511000000${counter}@c.us`;
 }
 
-describe('fluxo padrão (config/flows/default.json)', () => {
-    it('responde com o menu principal ao receber uma palavra-chave de saudação', async () => {
+describe('default flow (config/flows/default.json)', () => {
+    it('answers a greeting keyword with the main menu', async () => {
         const message = makeMessage('oi', uniqueUser());
         await mainMenuFlow(message);
         expect(message.reply).toHaveBeenCalledWith(text('main_menu'));
     });
 
-    it('orienta o usuário quando escreve algo sem contexto', async () => {
+    it('guides the user who writes something out of context', async () => {
         const message = makeMessage('qualquer coisa', uniqueUser());
         await mainMenuFlow(message);
         expect(message.reply).toHaveBeenCalledWith(flow.messages?.noContext);
     });
 
-    it('navega do menu principal para o submenu de informações', async () => {
+    it('goes from the main menu to the information submenu', async () => {
         const user = uniqueUser();
 
         const start = makeMessage('menu', user);
@@ -44,7 +44,7 @@ describe('fluxo padrão (config/flows/default.json)', () => {
         expect(option.reply).toHaveBeenCalledWith(text('submenu_info'));
     });
 
-    it('retorna ao menu principal ao digitar 0 no submenu', async () => {
+    it('goes back to the main menu on 0 in the submenu', async () => {
         const user = uniqueUser();
         await mainMenuFlow(makeMessage('menu', user));
         await mainMenuFlow(makeMessage('1', user));
@@ -54,7 +54,7 @@ describe('fluxo padrão (config/flows/default.json)', () => {
         expect(back.reply).toHaveBeenCalledWith(text('main_menu'));
     });
 
-    it('avisa opção inválida dentro do menu principal', async () => {
+    it('warns about an invalid option in the main menu', async () => {
         const user = uniqueUser();
         await mainMenuFlow(makeMessage('menu', user));
 

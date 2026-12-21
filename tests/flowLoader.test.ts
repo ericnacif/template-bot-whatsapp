@@ -23,7 +23,7 @@ function writeTempFlow(flow: unknown) {
 }
 
 describe('validateFlow', () => {
-    it('aceita um fluxo mínimo válido', () => {
+    it('accepts a minimal valid flow', () => {
         const flow = {
             id: 'minimum',
             initialStep: 'start',
@@ -32,13 +32,13 @@ describe('validateFlow', () => {
         expect(validateFlow(flow)).toEqual(flow);
     });
 
-    it('rejeita initialStep inexistente', () => {
+    it('rejects a missing initialStep', () => {
         expect(() => validateFlow({ id: 'broken', initialStep: 'missing', nodes: {} })).toThrow(
             /initialStep/,
         );
     });
 
-    it('rejeita transições para nodes inexistentes', () => {
+    it('rejects transitions to missing nodes', () => {
         expect(() =>
             validateFlow({
                 id: 'broken',
@@ -51,10 +51,10 @@ describe('validateFlow', () => {
                     },
                 },
             }),
-        ).toThrow(/inexistente/);
+        ).toThrow(/does not exist/);
     });
 
-    it('rejeita handoff para node inexistente', () => {
+    it('rejects a handoff to a missing node', () => {
         expect(() =>
             validateFlow({
                 id: 'broken-handoff',
@@ -65,7 +65,7 @@ describe('validateFlow', () => {
         ).toThrow(/handoff/);
     });
 
-    it('aceita node input com validador fixo ou date_after', () => {
+    it('accepts input nodes with a fixed or date_after validator', () => {
         expect(() =>
             validateFlow(inputFlow({ field: 'name', validator: 'non_empty' })),
         ).not.toThrow();
@@ -74,54 +74,54 @@ describe('validateFlow', () => {
         ).not.toThrow();
     });
 
-    it('rejeita no carregamento um node input com validador desconhecido', () => {
+    it('rejects an input node with an unknown validator on load', () => {
         const file = writeTempFlow(inputFlow({ field: 'name', validator: 'cpf' }));
         expect(() => loadFlow(file)).toThrow(
-            'O node "ask" usa o validador desconhecido "cpf". Use um destes: non_empty, positive_integer, date_br, date_after:<campo>.',
+            'Node "ask" uses the unknown validator "cpf". Use one of: non_empty, positive_integer, date_br, date_after:<field>.',
         );
     });
 
-    it('rejeita date_after sem o campo de referência', () => {
+    it('rejects date_after without the reference field', () => {
         expect(() =>
             validateFlow(inputFlow({ field: 'checkout', validator: 'date_after:' })),
-        ).toThrow(/validador desconhecido "date_after:"/);
+        ).toThrow(/unknown validator "date_after:"/);
     });
 
-    it('rejeita no carregamento um node input sem field', () => {
+    it('rejects an input node without field on load', () => {
         const file = writeTempFlow(inputFlow({ validator: 'non_empty' }));
-        expect(() => loadFlow(file)).toThrow('O node input "ask" precisa de um field (string).');
+        expect(() => loadFlow(file)).toThrow('Input node "ask" needs a field (string).');
     });
 
-    it('rejeita node input sem next', () => {
+    it('rejects an input node without next', () => {
         expect(() => validateFlow(inputFlow({ field: 'name', next: undefined }))).toThrow(
-            'O node input "ask" precisa de um next.',
+            'Input node "ask" needs a next.',
         );
     });
 
-    it('carrega os fluxos que acompanham o projeto', () => {
+    it('loads the flows bundled with the project', () => {
         expect(loadFlow('config/flows/default.json').id).toBe('default');
         expect(loadFlow('examples/pousada/flow.json').nodes).toBeDefined();
     });
 
-    it('explica quando o arquivo não existe ou não é JSON', () => {
-        expect(() => loadFlow('nao-existe.json')).toThrow(/Não foi possível carregar o fluxo/);
+    it('explains when the file is missing or not JSON', () => {
+        expect(() => loadFlow('nao-existe.json')).toThrow(/Could not load the flow/);
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-'));
         const file = path.join(dir, 'broken.json');
         fs.writeFileSync(file, '{ quebrado');
-        expect(() => loadFlow(file)).toThrow(/não contém JSON válido/);
+        expect(() => loadFlow(file)).toThrow(/is not valid JSON/);
     });
 
     it.each([
-        [{ start: { type: 'message' } }, /precisa de uma message/],
-        [{ start: { type: 'menu', message: 'Menu' } }, /precisa de options/],
-        [{ start: { type: 'handoff', message: 'Aguarde', durationMinutes: 0 } }, /número positivo/],
-        [{ start: { type: 'message', message: 'Oi', next: 'missing' } }, /não existe/],
-        [{ start: { type: 'carousel', message: 'Oi' } }, /type inválido/],
-    ])('rejeita nodes com campos inválidos (%#)', (nodes, error) => {
+        [{ start: { type: 'message' } }, /needs a message/],
+        [{ start: { type: 'menu', message: 'Menu' } }, /needs options/],
+        [{ start: { type: 'handoff', message: 'Aguarde', durationMinutes: 0 } }, /positive number/],
+        [{ start: { type: 'message', message: 'Oi', next: 'missing' } }, /does not exist/],
+        [{ start: { type: 'carousel', message: 'Oi' } }, /invalid type/],
+    ])('rejects nodes with invalid fields (%#)', (nodes, error) => {
         expect(() => validateFlow({ id: 'broken', initialStep: 'start', nodes })).toThrow(error);
     });
 
-    it('rejeita campos do fluxo com tipo errado', () => {
+    it('rejects flow fields of the wrong type', () => {
         const nodes = { start: { type: 'message', message: 'Oi' } };
         expect(() =>
             validateFlow({ id: 'broken', initialStep: 'start', triggerWords: 'oi', nodes }),

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { createSessionStore, InMemorySessionStore } from '../src/utils/sessionStore.ts';
 
 describe('InMemorySessionStore', async () => {
-    it('cria uma sessão idle por padrão', async () => {
+    it('creates an idle session by default', async () => {
         const store = new InMemorySessionStore({ ttlMs: 1000 });
         const session = await store.get('user-1');
         expect(session.step).toBe('idle');
     });
 
-    it('persiste alterações de estado', async () => {
+    it('persists state changes', async () => {
         const store = new InMemorySessionStore({ ttlMs: 1000 });
         const session = await store.get('user-1');
         session.step = 'main_menu';
@@ -16,16 +16,16 @@ describe('InMemorySessionStore', async () => {
         expect((await store.get('user-1')).step).toBe('main_menu');
     });
 
-    it('expira a sessão após o TTL', async () => {
+    it('expires the session after the TTL', async () => {
         const store = new InMemorySessionStore({ ttlMs: -1 });
         const session = await store.get('user-1');
         session.step = 'main_menu';
         await store.set('user-1', session);
-        // Com TTL negativo, qualquer leitura seguinte é considerada expirada.
+        // With a negative TTL, any later read counts as expired.
         expect((await store.get('user-1')).step).toBe('idle');
     });
 
-    it('reset remove a sessão', async () => {
+    it('reset removes the session', async () => {
         const store = new InMemorySessionStore({ ttlMs: 1000 });
         const session = await store.get('user-1');
         session.step = 'main_menu';
@@ -36,7 +36,7 @@ describe('InMemorySessionStore', async () => {
 });
 
 describe('createSessionStore', () => {
-    it('usa memória com o TTL configurado', () => {
+    it('uses memory with the configured TTL', () => {
         const store = createSessionStore({
             session: { driver: 'memory', ttlMs: 1234, redisUrl: 'redis://localhost' },
         });
@@ -46,7 +46,7 @@ describe('createSessionStore', () => {
 });
 
 describe('InMemorySessionStore.activeHandoffs', () => {
-    it('lista só atendimentos humanos em andamento, do que termina primeiro ao último', async () => {
+    it('lists only ongoing handoffs, from the one ending first to the last', async () => {
         const store = new InMemorySessionStore({ ttlMs: 60 * 60 * 1000 });
         const now = Date.now();
         await store.set('later', { step: 'human_handoff', handoffUntil: now + 20 * 60_000 });
@@ -60,7 +60,7 @@ describe('InMemorySessionStore.activeHandoffs', () => {
         expect(active[0]?.until).toBe(now + 5 * 60_000);
     });
 
-    it('termina o handoff junto com a sessão quando ela expira antes', async () => {
+    it('ends the handoff with the session when the session expires first', async () => {
         const store = new InMemorySessionStore({ ttlMs: 1000 });
         const now = Date.now();
         await store.set('user', { step: 'human_handoff', handoffUntil: now + 60 * 60_000 });

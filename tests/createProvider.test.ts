@@ -16,7 +16,7 @@ const cloud = {
 };
 
 describe('createProvider', () => {
-    it('usa a Cloud API quando MESSAGING_PROVIDER=cloud e expõe o webhook', () => {
+    it('uses the Cloud API when MESSAGING_PROVIDER=cloud and exposes the webhook', () => {
         const provider = createProvider({
             ...defaultConfig,
             messaging: { provider: 'cloud' },
@@ -29,7 +29,7 @@ describe('createProvider', () => {
         ]);
     });
 
-    it('usa o whatsapp-web.js por padrão', () => {
+    it('uses whatsapp-web.js by default', () => {
         const provider = createProvider({
             ...defaultConfig,
             messaging: { provider: 'wwebjs' },

@@ -5,12 +5,12 @@ import { logError, logInfo } from '../middlewares/logger.ts';
 
 export interface HealthStatus {
     ready: boolean;
-    /** Canal de mensagens em uso (ex.: `wwebjs`, `cloud`). */
+    /** Messaging channel in use (e.g. `wwebjs`, `cloud`). */
     provider?: string;
     queueSize?: number;
 }
 
-/** Rota extra servida pelo mesmo servidor HTTP (ex.: o webhook da Cloud API). */
+/** Extra route served by the same HTTP server (e.g. the Cloud API webhook). */
 export interface HttpRoute {
     method: 'GET' | 'POST';
     path: string;
@@ -24,11 +24,11 @@ export interface HttpServerOptions {
 }
 
 /**
- * Servidor HTTP do bot.
+ * The bot's HTTP server.
  *
- * - `/health` responde se o processo está vivo (liveness).
- * - `/ready` responde se o canal de mensagens está conectado (readiness).
- * - Rotas extras vêm do provider, como o webhook da Cloud API.
+ * - `/health` answers whether the process is alive (liveness).
+ * - `/ready` answers whether the messaging channel is connected (readiness).
+ * - Extra routes come from the provider, such as the Cloud API webhook.
  */
 export function startHttpServer({
     port = defaultConfig.http.port,
@@ -87,7 +87,7 @@ export function sendText(response: http.ServerResponse, statusCode: number, body
     response.end(body);
 }
 
-/** Lê o corpo cru da requisição, recusando corpos maiores que `limitBytes`. */
+/** Reads the raw request body, refusing bodies larger than `limitBytes`. */
 export async function readBody(request: http.IncomingMessage, limitBytes: number): Promise<Buffer> {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -102,7 +102,7 @@ export async function readBody(request: http.IncomingMessage, limitBytes: number
 
 export class PayloadTooLargeError extends Error {
     constructor(limitBytes: number) {
-        super(`O corpo da requisição passou de ${limitBytes} bytes.`);
+        super(`The request body exceeded ${limitBytes} bytes.`);
         this.name = 'PayloadTooLargeError';
     }
 }

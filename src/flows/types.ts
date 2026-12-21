@@ -1,12 +1,12 @@
 /**
- * Esquema do fluxo declarativo (config/flows/*.json).
+ * Schema of the declarative flow (config/flows/*.json).
  *
- * Cada node é discriminado pelo campo `type`, então o compilador garante que
- * o motor trate todos os tipos e só acesse os campos que cada um possui.
+ * Each node is discriminated by its `type` field, so the compiler ensures the
+ * engine handles every type and only reads the fields each one has.
  */
 
 interface BaseNode {
-    /** Texto enviado ao entrar no node. Aceita `{{ lead.campo }}`. */
+    /** Text sent when entering the node. Accepts `{{ lead.field }}`. */
     message: string;
 }
 
@@ -29,7 +29,7 @@ export interface InputNode extends BaseNode {
     type: 'input';
     field: string;
     next: string;
-    /** Nome do validador; `non_empty` quando omitido. */
+    /** Validator name; `non_empty` when omitted. */
     validator?: string;
     invalidMessage?: string;
 }
@@ -50,16 +50,16 @@ export interface SaveLeadNode extends BaseNode {
 }
 
 /**
- * Responde perguntas livres com IA. Ao entrar, envia `message` e espera a pergunta.
- * Sem `next`, continua respondendo até o contato digitar uma palavra de gatilho;
- * com `next`, responde uma vez e segue para ele.
+ * Answers free-form questions with AI. On entry it sends `message` and waits for the question.
+ * Without `next`, it keeps answering until the contact types a trigger word;
+ * with `next`, it answers once and moves on.
  */
 export interface AiReplyNode extends BaseNode {
     type: 'ai_reply';
-    /** Contexto e limites passados ao modelo (ex.: dados da empresa, tom, o que não responder). */
+    /** Context and limits given to the model (e.g. business details, tone, what not to answer). */
     instructions: string;
     next?: string;
-    /** Enviada quando a IA está desligada ou falha; o fluxo segue para `next` ou volta a `idle`. */
+    /** Sent when AI is off or fails; the flow moves to `next` or back to `idle`. */
     fallbackMessage?: string;
 }
 

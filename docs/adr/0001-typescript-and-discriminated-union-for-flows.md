@@ -17,7 +17,7 @@ The engine itself branched on `node.type` with `if` chains and read optional fie
 4. In the engine, `switch` on `node.type` with an `assertNever` default, so adding a node type without handling it is a compile error.
 5. Write imports with `.ts` extensions and ship ES modules. Node 26 runs the sources directly (native type stripping) for `dev` and the simulator; `tsc` rewrites the extensions for the `dist/` build.
 
-Schema libraries such as Zod were considered. They would remove the hand-written validator, but add a runtime dependency and a second way of declaring types for a schema with five node types. The hand-written validator stays small and gives Portuguese error messages aimed at the flow author.
+Schema libraries such as Zod were considered. They would remove the hand-written validator, but add a runtime dependency and a second way of declaring types for a schema with five node types. The hand-written validator stays small and gives error messages aimed at the flow author. (Since v2.6 the flow is also described by a JSON Schema for editors; the loader remains the source of truth.)
 
 ## Consequences
 

@@ -1,5 +1,5 @@
 /**
- * Tipos do domínio, independentes do canal de mensageria.
+ * Domain types, independent of the messaging channel.
  */
 
 /** A menu option shown as a tappable button or list row; tapping it sends `id` back. */
@@ -8,9 +8,9 @@ export interface MenuChoice {
     readonly title: string;
 }
 
-/** Mensagem recebida, no formato mínimo de que os fluxos precisam. */
+/** An incoming message, in the minimal shape flows need. */
 export interface IncomingMessage {
-    /** Identificador do contato no canal (ex.: `5511999999999@c.us`). */
+    /** Contact identifier on the channel (e.g. `5511999999999@c.us`). */
     readonly from: string;
     readonly body: string;
     readonly fromMe?: boolean;
@@ -21,7 +21,7 @@ export interface IncomingMessage {
      * the channel's name for it. `body` is empty then.
      */
     readonly unsupportedType?: string;
-    /** Responde ao contato no mesmo canal. */
+    /** Replies to the contact on the same channel. */
     reply(text: string): Promise<unknown>;
     /**
      * Sends a menu with tappable options, where the channel has them (Cloud API buttons and
@@ -30,14 +30,14 @@ export interface IncomingMessage {
     replyMenu?(text: string, choices: readonly MenuChoice[]): Promise<unknown>;
 }
 
-/** Dados coletados pelos nodes `input`, indexados pelo `field` de cada node. */
+/** Data collected by `input` nodes, keyed by each node's `field`. */
 export type LeadData = Record<string, string>;
 
 export interface Session {
-    /** Node atual do fluxo, `idle` ou `human_handoff`. */
+    /** Current flow node, `idle` or `human_handoff`. */
     step: string;
     lead?: LeadData;
-    /** Timestamp (ms) até quando o bot fica em silêncio no atendimento humano. */
+    /** Timestamp (ms) until which the bot stays silent while a person handles the chat. */
     handoffUntil?: number;
 }
 
@@ -48,10 +48,10 @@ export interface Lead extends LeadData {
     createdAt: string;
 }
 
-/** Contato em atendimento humano, com o bot em silêncio. */
+/** A contact being handled by a person, with the bot silent. */
 export interface ActiveHandoff {
     contactId: string;
-    /** Timestamp (ms) em que o bot volta a responder: o fim do handoff ou da sessão. */
+    /** Timestamp (ms) when the bot answers again: the end of the handoff or of the session. */
     until: number;
 }
 
@@ -60,24 +60,24 @@ export interface SessionStore {
     set(userId: string, data: Session): Promise<Session>;
     reset(userId: string): Promise<void>;
     sweep(): Promise<void>;
-    /** Contatos em atendimento humano em `now`, do que termina primeiro ao último. */
+    /** Contacts with a person at `now`, from the one ending first to the last. */
     activeHandoffs(now: number): Promise<ActiveHandoff[]>;
     disconnect?(): Promise<void>;
 }
 
 export interface LeadQuery {
-    /** Máximo de leads devolvidos. */
+    /** Maximum number of leads returned. */
     limit: number;
-    /** Só leads deste fluxo. */
+    /** Only leads from this flow. */
     flowId?: string | undefined;
 }
 
 export interface LeadStore {
     save(lead: Lead): Promise<Lead>;
-    /** Leads do mais recente para o mais antigo. */
+    /** Leads from newest to oldest. */
     list(query: LeadQuery): Promise<Lead[]>;
-    /** Prepara o armazenamento (ex.: aplica migrações). Chamado no início do bot. */
+    /** Prepares the storage (e.g. applies migrations). Called when the bot starts. */
     init?(): Promise<void>;
-    /** Libera conexões. Chamado no desligamento. */
+    /** Releases connections. Called on shutdown. */
     close?(): Promise<void>;
 }

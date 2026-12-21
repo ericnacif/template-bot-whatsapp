@@ -25,7 +25,7 @@ function setup(overrides: Partial<BotDependencies> = {}) {
 }
 
 describe('createBot', () => {
-    it('responde pelo canal usando o fluxo ativo', async () => {
+    it('replies through the channel using the active flow', async () => {
         const { provider } = setup();
         const message = makeMessage('oi', '5511900000001@c.us');
 
@@ -34,7 +34,7 @@ describe('createBot', () => {
         expect(message.reply).toHaveBeenCalledWith(flow.nodes.main_menu?.message);
     });
 
-    it('ignora mensagens vazias e próprias antes de qualquer processamento', async () => {
+    it('ignores empty and own messages before any processing', async () => {
         const router = vi.fn();
         const { provider } = setup({ router });
 
@@ -44,7 +44,7 @@ describe('createBot', () => {
         expect(router).not.toHaveBeenCalled();
     });
 
-    it('avisa o contato que passou do rate limit e não chama o router', async () => {
+    it('tells a contact over the rate limit and skips the router', async () => {
         const router = vi.fn().mockResolvedValue(undefined);
         const { provider } = setup({
             router,
@@ -61,7 +61,7 @@ describe('createBot', () => {
         expect(blocked.reply).toHaveBeenCalledWith(MESSAGES.rateLimited);
     });
 
-    it('processa mensagens do mesmo contato na ordem de chegada', async () => {
+    it('processes messages from the same contact in arrival order', async () => {
         const events: string[] = [];
         const router = vi.fn(async (message: { body: string }) => {
             if (message.body === 'primeira')
@@ -79,7 +79,7 @@ describe('createBot', () => {
         expect(events).toEqual(['primeira', 'segunda']);
     });
 
-    it('não bloqueia um contato enquanto outro está sendo atendido', async () => {
+    it('does not block one contact while another is being served', async () => {
         const events: string[] = [];
         const router = vi.fn(async (message: { from: string }) => {
             if (message.from.startsWith('1'))
@@ -96,7 +96,7 @@ describe('createBot', () => {
         expect(events).toEqual(['2222@c.us', '1111@c.us']);
     });
 
-    it('responde com a mensagem de falha quando o handler lança erro', async () => {
+    it('replies with the error message when the handler throws', async () => {
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const router = vi.fn().mockRejectedValue(new Error('banco fora do ar'));
         const { provider } = setup({ router });
@@ -110,7 +110,7 @@ describe('createBot', () => {
         errorSpy.mockRestore();
     });
 
-    it('não derruba a fila se nem a resposta de falha puder ser enviada', async () => {
+    it('keeps the queue alive even when the error reply cannot be sent', async () => {
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const router = vi.fn().mockRejectedValue(new Error('falha'));
         const { provider } = setup({ router });
@@ -121,7 +121,7 @@ describe('createBot', () => {
         errorSpy.mockRestore();
     });
 
-    it('expõe o estado do canal e encerra canal e sessões no stop', async () => {
+    it('exposes the channel state and closes channel and sessions on stop', async () => {
         const { bot, provider, sessions } = setup();
         const disconnect = vi.fn().mockResolvedValue(undefined);
         Object.assign(sessions, { disconnect });
@@ -136,7 +136,7 @@ describe('createBot', () => {
         expect(bot.status().ready).toBe(false);
     });
 
-    it('prepara o store de leads antes do canal e o fecha no stop', async () => {
+    it('prepares the lead store before the channel and closes it on stop', async () => {
         const events: string[] = [];
         const leads = Object.assign(new MemoryLeadStore(), {
             init: vi.fn(async () => {

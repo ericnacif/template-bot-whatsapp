@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isPrivateChat, shouldIgnore } from '../src/utils/messageFilter.ts';
 
 describe('messageFilter', () => {
-    it('aceita conversas privadas nos formatos suportados', () => {
+    it('accepts private chats in the supported formats', () => {
         expect(isPrivateChat('5511999999999@c.us')).toBe(true);
         expect(isPrivateChat('123456789@lid')).toBe(true);
     });

@@ -1,7 +1,7 @@
 import type { IncomingMessage } from '../src/domain/types.ts';
 import type { MessageHandler, MessagingProvider } from '../src/messaging/provider.ts';
 
-/** Canal em memória: os testes entregam mensagens e esperam o bot terminar de processá-las. */
+/** In-memory channel: tests deliver messages and wait for the bot to finish processing them. */
 export class FakeProvider implements MessagingProvider {
     readonly name = 'fake';
     started = false;

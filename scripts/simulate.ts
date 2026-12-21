@@ -1,10 +1,11 @@
 /**
- * Simulador de conversa no terminal.
+ * Terminal conversation simulator.
  *
- * Testa os fluxos do bot sem WhatsApp, sem QR Code e sem número. Usa o mesmo
- * router de produção, trocando apenas a mensagem real por uma que imprime a resposta.
+ * Tries the bot's flows with no WhatsApp, QR code or phone number. It uses the production
+ * router and only swaps the real message for one that prints the reply. The prompts are in
+ * Portuguese, like the conversations.
  *
- * Uso: npm run simulate  |  npm run simulate:pousada
+ * Usage: npm run simulate  |  npm run simulate:pousada
  */
 import readline from 'node:readline';
 import dotenv from 'dotenv';
@@ -32,7 +33,7 @@ const handleMessage = createRouter({
     ai: createAiProvider(config),
 });
 
-// Número fake fixo para a sessão persistir durante a conversa.
+// A fixed fake number, so the session lasts for the whole conversation.
 const FAKE_USER = '5511999999999@c.us';
 
 const rl = readline.createInterface({
@@ -57,7 +58,7 @@ console.log(`   Fluxo: ${flowFile}`);
 console.log('   Comandos do simulador: /sair para encerrar.\n');
 rl.prompt();
 
-// Processa uma mensagem de cada vez, na ordem em que chegaram.
+// Processes one message at a time, in arrival order.
 const queue: string[] = [];
 let processing = false;
 let closing = false;

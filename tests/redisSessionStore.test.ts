@@ -3,10 +3,10 @@ import { createClient } from 'redis';
 import { connectRedis } from '../src/utils/redisConnection.ts';
 import { RedisSessionStore } from '../src/utils/redisSessionStore.ts';
 
-// Teste de integração: roda quando REDIS_URL aponta para um Redis descartável (a CI sobe um).
+// Integration test: runs when REDIS_URL points to a disposable Redis (CI starts one).
 const url = process.env.REDIS_URL;
 
-describe.skipIf(!url)('RedisSessionStore (integração)', () => {
+describe.skipIf(!url)('RedisSessionStore (integration)', () => {
     let store: RedisSessionStore;
     const admin = createClient({ url });
 
@@ -36,7 +36,7 @@ describe.skipIf(!url)('RedisSessionStore (integração)', () => {
         expect(shared.client.isOpen).toBe(false);
     });
 
-    it('cria, altera e remove a sessão com TTL', async () => {
+    it('creates, updates and removes the session with a TTL', async () => {
         expect(await store.get('user-1')).toEqual({ step: 'idle' });
 
         await store.set('user-1', { step: 'main_menu', lead: { name: 'Ana' } });
@@ -47,7 +47,7 @@ describe.skipIf(!url)('RedisSessionStore (integração)', () => {
         expect(await admin.exists('session:user-1')).toBe(0);
     });
 
-    it('lista atendimentos humanos ativos e os tira da lista quando a sessão muda', async () => {
+    it('lists active handoffs and drops them when the session changes', async () => {
         const now = Date.now();
         await store.set('later', { step: 'human_handoff', handoffUntil: now + 50_000 });
         await store.set('sooner', { step: 'human_handoff', handoffUntil: now + 10_000 });
@@ -64,7 +64,7 @@ describe.skipIf(!url)('RedisSessionStore (integração)', () => {
         expect(await admin.zCard('handoffs')).toBe(0);
     });
 
-    it('limita o handoff ao TTL da sessão', async () => {
+    it('caps the handoff at the session TTL', async () => {
         const now = Date.now();
         await store.set('user-2', { step: 'human_handoff', handoffUntil: now + 60 * 60_000 });
 

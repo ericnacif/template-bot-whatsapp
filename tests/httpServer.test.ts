@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { closeHttpServer, startHttpServer } from '../src/http/server.ts';
 
 describe('health server', () => {
-    it('separa liveness de readiness do WhatsApp', async () => {
+    it('separates liveness from WhatsApp readiness', async () => {
         let ready = false;
         const server = startHttpServer({ port: 0, getStatus: () => ({ ready, queueSize: 2 }) });
         await once(server, 'listening');
@@ -26,7 +26,7 @@ describe('health server', () => {
         }
     });
 
-    it('responde 404 para rotas desconhecidas', async () => {
+    it('answers 404 for unknown routes', async () => {
         const server = startHttpServer({ port: 0 });
         await once(server, 'listening');
         const { port } = server.address() as AddressInfo;
@@ -39,7 +39,7 @@ describe('health server', () => {
         }
     });
 
-    it('serve rotas extras e responde 500 se uma delas falhar', async () => {
+    it('serves extra routes and answers 500 when one fails', async () => {
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const server = startHttpServer({
             port: 0,

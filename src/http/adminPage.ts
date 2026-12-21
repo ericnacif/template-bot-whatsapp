@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
 
 /**
- * Painel web do atendimento, servido em `/admin` como uma única página.
+ * Customer service web panel, served at `/admin` as a single page (UI in Portuguese).
  *
- * Sem dependências nem build: HTML, CSS e JavaScript ficam aqui e a CSP libera
- * só este estilo e este script, pelo hash. Os dados vêm de contatos do WhatsApp,
- * então a página monta o DOM com `textContent`, nunca com `innerHTML`.
+ * No dependencies and no build: HTML, CSS and JavaScript live here and the CSP allows
+ * only this style and this script, by hash. The data comes from WhatsApp contacts,
+ * so the page builds the DOM with `textContent`, never with `innerHTML`.
  */
 
 const STYLE = `
@@ -281,7 +281,7 @@ function hash(source: string): string {
     return `'sha256-${crypto.createHash('sha256').update(source).digest('base64')}'`;
 }
 
-/** Só este estilo e este script rodam; a página só fala com a própria origem. */
+/** Only this style and this script run; the page only talks to its own origin. */
 export const ADMIN_PAGE_CSP = [
     "default-src 'none'",
     `style-src ${hash(STYLE)}`,

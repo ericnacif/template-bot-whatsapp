@@ -23,7 +23,7 @@ import { createSessionStore } from './utils/sessionStore.ts';
 
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
-/** Tudo é opcional: o que não for informado é criado a partir da configuração. */
+/** Everything is optional: whatever is not given is built from the configuration. */
 export interface BotDependencies {
     config: Config;
     flow: Flow;
@@ -32,7 +32,7 @@ export interface BotDependencies {
     rateLimiter: RateLimiter;
     router: MessageRouter;
     metrics: BotMetrics;
-    /** Provedor dos nodes `ai_reply`; `undefined` desliga a IA. */
+    /** Provider for `ai_reply` nodes; `undefined` turns AI off. */
     ai: AiProvider | undefined;
     /** Shared Redis client, used by the Redis drivers instead of opening their own. */
     redis: RedisConnection | undefined;
@@ -42,16 +42,16 @@ export interface Bot {
     start: () => Promise<void>;
     stop: () => Promise<void>;
     status: () => HealthStatus;
-    /** Rotas HTTP do bot, como o `/metrics`. */
+    /** The bot's HTTP routes, such as `/metrics`. */
     routes: readonly HttpRoute[];
 }
 
 /**
- * Monta o bot sobre um canal de mensagens.
+ * Builds the bot on top of a messaging channel.
  *
- * Cada mensagem passa por: filtro → rate limit → fila por contato → router →
- * resposta de erro, se algo falhar. Filtros próprios do canal (grupos, status)
- * ficam no adaptador. Mensagens do mesmo contato são processadas
+ * Each message goes through: filter → rate limit → per-contact queue → router →
+ * error reply, if anything fails. Channel-specific filters (groups, status)
+ * live in the adapter. Messages from the same contact are processed
  * em ordem; contatos diferentes, em paralelo.
  */
 export function createBot(
@@ -87,7 +87,7 @@ export function createBot(
         try {
             await message.reply(text);
         } catch {
-            /* o canal falhou ao responder; o motivo original já foi registrado */
+            /* the channel failed to reply; the original cause was already logged */
         }
     }
 

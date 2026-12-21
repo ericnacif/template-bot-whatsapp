@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1
 
-# ── Build: compila o TypeScript para dist/ ──────────────────────────────
-# Roda na plataforma de quem constrói: o JavaScript gerado é o mesmo em
-# amd64 e arm64, então a imagem multi-arquitetura não compila sob emulação.
+# ── Build: compiles TypeScript to dist/ ─────────────────────────────────
+# Runs on the builder's platform: the generated JavaScript is the same on
+# amd64 and arm64, so the multi-arch image never compiles under emulation.
 FROM --platform=$BUILDPLATFORM node:26-trixie-slim AS build
 
 WORKDIR /app
 
 COPY package*.json ./
-# O lifecycle "prepare" é usado apenas pelo Husky em desenvolvimento.
+# The "prepare" lifecycle only sets up Husky in development.
 RUN npm ci --ignore-scripts
 
 COPY tsconfig.json tsconfig.build.json ./
@@ -16,11 +16,11 @@ COPY src ./src
 COPY scripts ./scripts
 RUN npm run build
 
-# ── Runtime: só dist/, fluxos JSON e dependências de produção ───────────
+# ── Runtime: only dist/, JSON flows and production dependencies ─────────
 FROM node:26-trixie-slim AS runtime
 
-# Chromium usado pelo whatsapp-web.js (Puppeteer). O pacote do Debian já traz
-# as bibliotecas de sistema de que o navegador depende.
+# Chromium for whatsapp-web.js (Puppeteer). The Debian package brings the
+# system libraries the browser needs.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         chromium \
@@ -28,7 +28,7 @@ RUN apt-get update \
         fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 
-# Usa o Chromium do sistema e evita o download do Chromium pelo Puppeteer.
+# Use the system Chromium and never let Puppeteer download one.
 ENV PUPPETEER_SKIP_DOWNLOAD=true \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
     NODE_ENV=production \
@@ -37,8 +37,8 @@ ENV PUPPETEER_SKIP_DOWNLOAD=true \
 WORKDIR /app
 
 COPY package*.json ./
-# Na imagem não há código-fonte: os scripts do simulador apontam para o build,
-# então `npm run simulate:pousada` funciona igual dentro e fora do container.
+# The image has no source code: the simulator scripts point to the build, so
+# `npm run simulate:pousada` works the same inside and outside the container.
 RUN npm ci --omit=dev --ignore-scripts \
     && npm cache clean --force \
     && npm pkg set \

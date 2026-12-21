@@ -1,26 +1,26 @@
 import type { IncomingMessage } from '../domain/types.ts';
 import type { HttpRoute } from '../http/server.ts';
 
-/** Recebe cada mensagem do canal. A Promise termina quando a mensagem foi processada. */
+/** Receives each channel message. The Promise settles once the message is processed. */
 export type MessageHandler = (message: IncomingMessage) => Promise<void>;
 
 /**
- * Porta de mensageria: o que o bot precisa de um canal (WhatsApp Web, Cloud API, terminal…).
+ * Messaging port: what the bot needs from a channel (WhatsApp Web, Cloud API, terminal…).
  *
- * O adaptador converte as mensagens do canal para `IncomingMessage` e cuida da
- * conexão. O bot não conhece nenhum detalhe do canal.
+ * The adapter converts channel messages to `IncomingMessage` and owns the
+ * connection. The bot knows nothing about the channel.
  */
 export interface MessagingProvider {
-    /** Nome curto do canal, usado em logs e no `/ready`. */
+    /** Short channel name, used in logs and in `/ready`. */
     readonly name: string;
-    /** Registra quem trata as mensagens recebidas. Chamado uma vez, antes de `start`. */
+    /** Registers who handles incoming messages. Called once, before `start`. */
     onMessage(handler: MessageHandler): void;
-    /** Conecta ao canal. Pode resolver antes de o canal ficar pronto. */
+    /** Connects to the channel. May resolve before the channel is ready. */
     start(): Promise<void>;
-    /** Desconecta e libera recursos. Idempotente. */
+    /** Disconnects and releases resources. Idempotent. */
     stop(): Promise<void>;
-    /** Indica se o canal está conectado e entregando mensagens. */
+    /** Whether the channel is connected and delivering messages. */
     isReady(): boolean;
-    /** Rotas HTTP de que o canal precisa (ex.: webhook), servidas junto com o /health. */
+    /** HTTP routes the channel needs (e.g. a webhook), served alongside /health. */
     readonly routes?: readonly HttpRoute[];
 }

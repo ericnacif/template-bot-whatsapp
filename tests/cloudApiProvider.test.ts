@@ -20,7 +20,7 @@ import { InMemoryRateLimiter } from '../src/middlewares/rateLimiter.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 
-// Payload de exemplo da documentação da Meta (webhook "messages", tipo text).
+// Sample payload from Meta's documentation ("messages" webhook, text type).
 const fixture = readFileSync(
     new URL('./fixtures/cloud-text-message.json', import.meta.url),
     'utf8',
@@ -82,7 +82,7 @@ describe('CloudApiProvider', () => {
         });
     }
 
-    it('responde ao desafio de verificação do webhook com o token certo', async () => {
+    it('answers the webhook verification challenge with the right token', async () => {
         const query =
             'hub.mode=subscribe&hub.verify_token=token-de-verificacao&hub.challenge=1158201444';
         const response = await fetch(`${baseUrl}/webhook?${query}`);
@@ -90,13 +90,13 @@ describe('CloudApiProvider', () => {
         expect(await response.text()).toBe('1158201444');
     });
 
-    it('recusa a verificação com token errado (403)', async () => {
+    it('refuses verification with a wrong token (403)', async () => {
         const query = 'hub.mode=subscribe&hub.verify_token=errado&hub.challenge=1158201444';
         const response = await fetch(`${baseUrl}/webhook?${query}`);
         expect(response.status).toBe(403);
     });
 
-    it('rejeita um POST com assinatura inválida (403) e não processa a mensagem', async () => {
+    it('rejects a POST with an invalid signature (403) and does not process it', async () => {
         const response = await postWebhook(fixture, sign(fixture, 'outro-segredo'));
         expect(response.status).toBe(403);
 
@@ -105,7 +105,7 @@ describe('CloudApiProvider', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('converte o payload de exemplo da Meta e responde pela Graph API', async () => {
+    it("converts Meta's sample payload and replies through the Graph API", async () => {
         const response = await postWebhook(fixture, sign(fixture));
         expect(response.status).toBe(200);
 
@@ -183,7 +183,7 @@ describe('CloudApiProvider', () => {
         });
     });
 
-    it('ignora a reentrega do mesmo evento', async () => {
+    it('ignores a redelivery of the same event', async () => {
         await postWebhook(fixture, sign(fixture));
         await postWebhook(fixture, sign(fixture));
         await waitForGraphCalls(1);
@@ -191,22 +191,22 @@ describe('CloudApiProvider', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it('recusa corpos acima de 1 MB com 413', async () => {
+    it('refuses bodies over 1 MB with 413', async () => {
         const response = await postWebhook('x'.repeat(1024 * 1024 + 1), sign('x'));
         expect(response.status).toBe(413);
     });
 
-    it('recusa JSON inválido com 400', async () => {
+    it('refuses invalid JSON with 400', async () => {
         const response = await postWebhook('{ quebrado', sign('{ quebrado'));
         expect(response.status).toBe(400);
     });
 
-    it('informa o provider no /ready', async () => {
+    it('reports the provider in /ready', async () => {
         const response = await fetch(`${baseUrl}/ready`);
         expect(await response.json()).toMatchObject({ status: 'ready', provider: 'cloud' });
     });
 
-    it('propaga erro da Graph API para o bot, que registra a falha', async () => {
+    it('surfaces Graph API errors to the bot, which logs the failure', async () => {
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         fetchMock.mockImplementation(async () => new Response('{"error":{}}', { status: 401 }));
 
@@ -335,7 +335,7 @@ describe('interactiveMenuPayload', () => {
 });
 
 describe('isValidSignature', () => {
-    it('aceita só a assinatura HMAC-SHA256 do corpo cru', () => {
+    it('accepts only the HMAC-SHA256 signature of the raw body', () => {
         const body = Buffer.from('{"a":1}');
         expect(isValidSignature(body, sign('{"a":1}'), credentials.appSecret)).toBe(true);
         expect(isValidSignature(body, sign('{"a": 1}'), credentials.appSecret)).toBe(false);
@@ -345,7 +345,7 @@ describe('isValidSignature', () => {
 });
 
 describe('cloudCredentialsFromConfig', () => {
-    it('lista todas as variáveis que faltam', () => {
+    it('lists every missing variable', () => {
         expect(() =>
             cloudCredentialsFromConfig({
                 cloud: {
@@ -358,7 +358,7 @@ describe('cloudCredentialsFromConfig', () => {
                 },
             }),
         ).toThrow(
-            'MESSAGING_PROVIDER=cloud exige as variáveis: CLOUD_API_PHONE_NUMBER_ID, CLOUD_API_APP_SECRET.',
+            'MESSAGING_PROVIDER=cloud requires: CLOUD_API_PHONE_NUMBER_ID, CLOUD_API_APP_SECRET.',
         );
     });
 });

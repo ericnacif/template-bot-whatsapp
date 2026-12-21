@@ -35,7 +35,7 @@ services:
             timeout: 3s
             retries: 10
 
-    # Leads. A tabela é criada pelas migrações quando o bot sobe.
+    # Leads. The table is created by the migrations when the bot starts.
     postgres:
         image: postgres:18-alpine
         restart: unless-stopped
