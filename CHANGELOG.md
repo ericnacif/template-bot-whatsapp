@@ -14,6 +14,11 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 - `METRICS_TOKEN` (optional, 24+ characters) makes `/metrics` require a bearer token.
 - JSON Schema for flows (`schemas/flow.schema.json`), referenced by every bundled flow through `$schema`, for autocompletion and validation in the editor. A test keeps it in step with the loader.
 
+### Security
+
+- `npm audit --omit=dev` is clean: Puppeteer is overridden to 26 under whatsapp-web.js (dropping `extract-zip`, `proxy-agent` and `basic-ftp`), and `unzipper` and `glob` to fixed versions. CI now fails on high advisories instead of critical only.
+- New `security` workflow: CodeQL, Gitleaks over the full history and dependency review on pull requests, also weekly. The docker job scans the image with Trivy. Third-party actions are pinned to commits.
+
 ### Changed
 
 - The environment is read only in the composition root: `loadConfig(env)` is a pure function and modules receive their settings as arguments.

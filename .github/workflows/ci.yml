@@ -75,7 +75,7 @@ jobs:
               run: npm run test:coverage
 
             - name: Audit production dependencies
-              run: npm audit --omit=dev --audit-level=critical
+              run: npm audit --omit=dev --audit-level=high
 
     docker:
         runs-on: ubuntu-latest
@@ -86,6 +86,16 @@ jobs:
 
             - name: Build image
               run: docker build -t template-bot-whatsapp:ci .
+
+            # Fails on fixable critical or high CVEs in the OS packages (Chromium included) and
+            # the production node_modules of the image.
+            - name: Scan the image with Trivy
+              uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+              with:
+                  image-ref: template-bot-whatsapp:ci
+                  severity: CRITICAL,HIGH
+                  ignore-unfixed: true
+                  exit-code: '1'
 
             - name: Smoke test /health
               run: |

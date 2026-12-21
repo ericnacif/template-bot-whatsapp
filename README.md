@@ -272,10 +272,11 @@ Measured on 2026-12-21: **136 tests in 23 files**, coverage of **96.3% lines, 94
 
 Every pull request runs:
 
-| Job       | Steps                                                                                                                                    |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `quality` | ESLint (`typescript-eslint` strict, type-aware, no `any`), Prettier, `tsc --noEmit`, build, Vitest with coverage, production `npm audit` |
-| `docker`  | Multi-stage image build, then boots the container, probes `/health` and runs the simulator inside it                                     |
+| Job        | Steps                                                                                                                                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quality`  | ESLint (`typescript-eslint` strict, type-aware, no `any`), Prettier, `tsc --noEmit`, build, Vitest with coverage, production `npm audit` (fails on high) |
+| `docker`   | Multi-stage image build, then boots the container, probes `/health` and runs the simulator inside it                                                     |
+| `security` | CodeQL (`security-extended`), Gitleaks over the full history and, on pull requests, dependency review                                                    |
 
 ```bash
 npm run check          # lint, format, typecheck, tests

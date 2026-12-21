@@ -1,0 +1,3 @@
+# Public CSRF token ("LSD") inside a WhatsApp Web page cache committed by mistake in the
+# first commit and removed in 2a30ef9. It belongs to the public page, not to an account.
+c30609a5dcf18e42e1efed8a649274eb7f151cee:.wwebjs_cache/2.3000.1035722488.html:generic-api-key:40
