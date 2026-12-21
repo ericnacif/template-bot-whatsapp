@@ -48,6 +48,7 @@ RUN npm ci --omit=dev --ignore-scripts \
 COPY --from=build /app/dist ./dist
 COPY config ./config
 COPY examples ./examples
+COPY migrations ./migrations
 
 RUN mkdir -p /app/.wwebjs_auth /app/data \
     && chown -R node:node /app/.wwebjs_auth /app/data

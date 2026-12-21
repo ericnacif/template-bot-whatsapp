@@ -36,7 +36,7 @@ docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pou
 - ✅ **Sessões com TTL** — estado expira automaticamente e é trocável por Redis
 - ✅ **Rate limiting** — proteção básica contra flood por usuário
 - ✅ **Fila por usuário** — mensagens do mesmo contato são processadas na ordem correta
-- ✅ **Captura de leads** — armazenamento local estruturado para demonstrações
+- ✅ **Captura de leads** — PostgreSQL com migrações versionadas, ou arquivo NDJSON para demonstrações
 - ✅ **Atendimento humano** — pausa automática do bot durante o handoff
 - ✅ **Saúde, métricas e reconexão** — liveness/readiness, `/metrics` no formato Prometheus e retry progressivo
 - ✅ **Logs estruturados e privados** — identificadores anônimos e corpo oculto por padrão
@@ -44,9 +44,9 @@ docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pou
 
 ## 📌 Status do projeto
 
-Versão 2.2.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA ainda não vem ativa.
+Versão 2.3.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA ainda não vem ativa.
 
-As decisões de arquitetura estão registradas em [ADRs](docs/adr/README.md): [TypeScript e união discriminada para o fluxo](docs/adr/0001-typescript-and-discriminated-union-for-flows.md) e [porta de mensageria com dois providers](docs/adr/0002-messaging-port-with-two-providers.md).
+As decisões de arquitetura estão registradas em [ADRs](docs/adr/README.md): [TypeScript e união discriminada para o fluxo](docs/adr/0001-typescript-and-discriminated-union-for-flows.md) [porta de mensageria com dois providers](docs/adr/0002-messaging-port-with-two-providers.md) e [leads no PostgreSQL com jsonb e migrações SQL](docs/adr/0003-postgres-leads-with-jsonb-and-sql-migrations.md).
 
 ---
 
@@ -125,24 +125,25 @@ cp .env.example .env
 
 Edite o `.env` com suas configurações. As variáveis disponíveis:
 
-| Variável                    | Padrão                      | Descrição                                      |
-| --------------------------- | --------------------------- | ---------------------------------------------- |
-| `BOT_FLOW_FILE`             | `config/flows/default.json` | Fluxo JSON ativo                               |
-| `SESSION_TTL_MINUTES`       | `30`                        | Tempo de vida da sessão de conversa            |
-| `SESSION_DRIVER`            | `memory`                    | Onde guardar sessões: `memory` ou `redis`      |
-| `REDIS_URL`                 | —                           | URL do Redis (quando `SESSION_DRIVER=redis`)   |
-| `RATE_LIMIT_WINDOW_SECONDS` | `10`                        | Janela do rate limit                           |
-| `RATE_LIMIT_MAX_MESSAGES`   | `5`                         | Máximo de mensagens por janela                 |
-| `LOG_LEVEL`                 | `info`                      | Nível de log: `error`/`warn`/`info`/`debug`    |
-| `LOG_MESSAGE_BODY`          | `false`                     | Inclui o texto recebido nos logs               |
-| `LOG_HASH_SECRET`           | —                           | Mantém o hash anônimo estável entre reinícios  |
-| `LEAD_STORE_DRIVER`         | `file`                      | Armazena leads em `file` ou `memory`           |
-| `LEAD_STORE_PATH`           | `data/leads.ndjson`         | Arquivo local de leads                         |
-| `HTTP_PORT`                 | `3000`                      | Porta de /health, /ready e do webhook          |
-| `MESSAGING_PROVIDER`        | `wwebjs`                    | Canal: `wwebjs` (QR Code) ou `cloud` (Meta)    |
-| `CLOUD_API_*`               | —                           | Credenciais da Cloud API (veja a seção abaixo) |
-| `RECONNECT_INITIAL_SECONDS` | `5`                         | Espera inicial para reconexão                  |
-| `RECONNECT_MAX_SECONDS`     | `60`                        | Espera máxima entre tentativas                 |
+| Variável                    | Padrão                      | Descrição                                               |
+| --------------------------- | --------------------------- | ------------------------------------------------------- |
+| `BOT_FLOW_FILE`             | `config/flows/default.json` | Fluxo JSON ativo                                        |
+| `SESSION_TTL_MINUTES`       | `30`                        | Tempo de vida da sessão de conversa                     |
+| `SESSION_DRIVER`            | `memory`                    | Onde guardar sessões: `memory` ou `redis`               |
+| `REDIS_URL`                 | —                           | URL do Redis (quando `SESSION_DRIVER=redis`)            |
+| `RATE_LIMIT_WINDOW_SECONDS` | `10`                        | Janela do rate limit                                    |
+| `RATE_LIMIT_MAX_MESSAGES`   | `5`                         | Máximo de mensagens por janela                          |
+| `LOG_LEVEL`                 | `info`                      | Nível de log: `error`/`warn`/`info`/`debug`             |
+| `LOG_MESSAGE_BODY`          | `false`                     | Inclui o texto recebido nos logs                        |
+| `LOG_HASH_SECRET`           | —                           | Mantém o hash anônimo estável entre reinícios           |
+| `LEAD_STORE_DRIVER`         | `file`                      | Armazena leads em `file`, `memory` ou `postgres`        |
+| `LEAD_STORE_PATH`           | `data/leads.ndjson`         | Arquivo local de leads                                  |
+| `DATABASE_URL`              | —                           | URL do PostgreSQL (quando `LEAD_STORE_DRIVER=postgres`) |
+| `HTTP_PORT`                 | `3000`                      | Porta de /health, /ready e do webhook                   |
+| `MESSAGING_PROVIDER`        | `wwebjs`                    | Canal: `wwebjs` (QR Code) ou `cloud` (Meta)             |
+| `CLOUD_API_*`               | —                           | Credenciais da Cloud API (veja a seção abaixo)          |
+| `RECONNECT_INITIAL_SECONDS` | `5`                         | Espera inicial para reconexão                           |
+| `RECONNECT_MAX_SECONDS`     | `60`                        | Espera máxima entre tentativas                          |
 
 ### 4. Inicie o bot
 
@@ -253,6 +254,15 @@ O roteador resolve o comando automaticamente — você não precisa tocar no `ro
 
 O node `handoff` pausa respostas automáticas pelo período configurado. A palavra `menu` reativa o bot antes do prazo. O node `save_lead` registra os campos coletados em `data/leads.ndjson`; para testes, use `LEAD_STORE_DRIVER=memory`.
 
+### Leads no PostgreSQL
+
+```bash
+LEAD_STORE_DRIVER=postgres
+DATABASE_URL=postgres://bot:bot@127.0.0.1:5432/bot
+```
+
+A origem do lead fica em colunas (`id`, `flow_id`, `contact_id`, `created_at`) e os campos coletados pelo fluxo numa coluna `jsonb`, então um fluxo novo não exige mudar o esquema. O esquema está em arquivos SQL numerados em [`migrations/`](migrations): o bot aplica os pendentes ao subir, cada um numa transação e sob um advisory lock. O Docker Compose já sobe o Postgres com esse driver, então `docker compose up` cria a tabela sem passo manual. A decisão está no [ADR 0003](docs/adr/0003-postgres-leads-with-jsonb-and-sql-migrations.md).
+
 O arquivo de leads contém dados pessoais. Defina acesso, retenção e consentimento adequados antes de usar o recurso fora de uma demonstração.
 
 ---
@@ -345,7 +355,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-O Compose inicia o bot e o Redis, preserva autenticação, leads e sessões em volumes e publica os endpoints de saúde na porta `3000`. Na primeira execução, escaneie o QR Code exibido no terminal.
+O Compose inicia o bot, o Redis (sessões) e o PostgreSQL (leads), preserva autenticação, sessões e leads em volumes e publica os endpoints de saúde na porta `3000`. Na primeira execução, escaneie o QR Code exibido no terminal.
 
 ### Imagem publicada
 
@@ -393,6 +403,8 @@ Cada PR roda dois jobs: `quality` (ESLint type-aware sem `any`, Prettier, `tsc`,
 | [qrcode-terminal](https://github.com/gtanner/qrcode-terminal)     | ^0.12.0 | Exibe QR Code no terminal               |
 | [dotenv](https://github.com/motdotla/dotenv)                      | ^18.0   | Carrega variáveis de ambiente do `.env` |
 | [redis](https://github.com/redis/node-redis)                      | ^6.4    | Persistência de sessão (driver Redis)   |
+| [pg](https://github.com/brianc/node-postgres)                     | ^8.23   | Leads no PostgreSQL                     |
+| [prom-client](https://github.com/siimon/prom-client)              | ^15.1   | Métricas no formato Prometheus          |
 
 A Cloud API não precisa de SDK: o adaptador usa o `fetch` nativo do Node.
 
@@ -416,8 +428,9 @@ O roteiro está no [plano de melhorias](docs/PLANO-DE-MELHORIAS.md).
 
 - **v2.0.0:** TypeScript strict, porta de mensageria, adaptador da WhatsApp Cloud API, Node 26 LTS, ADRs e cobertura acima de 90%.
 - **v2.1.0:** imagem Docker publicada no GHCR e demo em 1 comando.
-- **v2.2.0 (atual):** métricas no formato Prometheus em `/metrics`.
-- **Próximos:** leads no PostgreSQL, passo de IA no fluxo e painel web com API de leitura.
+- **v2.2.0:** métricas no formato Prometheus em `/metrics`.
+- **v2.3.0 (atual):** leads no PostgreSQL, com migrações versionadas.
+- **Próximos:** passo de IA no fluxo e painel web com API de leitura.
 
 ---
 

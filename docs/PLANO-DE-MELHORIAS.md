@@ -215,16 +215,18 @@ Só começa depois da `v2.0.0` publicada.
 
 > Concluído em 21/12/2026 (v2.2.0), com `prom-client` e um registro por bot. Além do pedido: histograma do tempo de processamento e métricas do processo Node. O gauge de transbordos lê o store de sessões na hora da coleta (`activeHandoffs`), que o item 11 também usa; no Redis, os atendimentos ficam num sorted set. O driver Redis ganhou teste de integração, com Redis de serviço na CI.
 
-### 9. Leads no PostgreSQL — 3,5 h
+### 9. Leads no PostgreSQL — 3,5 h ✅
 
 - Novo driver `LEAD_STORE_DRIVER=postgres`, implementando a interface `LeadStore` que já existe.
 - Migração versionada e Postgres no Docker Compose.
 
 **Pronto quando:**
 
-- [ ] a CI sobe um Postgres (service container) e roda um teste de integração que salva e lê um lead;
-- [ ] `docker compose up` cria a tabela sem passo manual;
-- [ ] o README explica como ativar o driver.
+- [x] a CI sobe um Postgres (service container) e roda um teste de integração que salva e lê um lead;
+- [x] `docker compose up` cria a tabela sem passo manual;
+- [x] o README explica como ativar o driver.
+
+> Concluído em 21/12/2026 (v2.3.0), com `pg` e SQL à mão, sem ORM. Os campos de cada fluxo ficam em `jsonb`; as migrações são arquivos SQL numerados, aplicados na subida com advisory lock e registrados em `schema_migrations`. O `LeadStore` ganhou `list` (base do item 11) e os ganchos `init`/`close`. O job `docker` da CI sobe o Compose e confere a tabela criada. Decisão registrada no ADR 0003. Postgres 18 no Compose e na CI.
 
 ### 10. Resposta com IA como tipo de passo do fluxo — 2 h
 

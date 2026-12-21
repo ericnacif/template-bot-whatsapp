@@ -120,6 +120,7 @@ export function createBot(
                 rateLimiter.sweep();
             }, SWEEP_INTERVAL_MS);
             sweepTimer.unref();
+            await leads.init?.();
             await provider.start();
         },
 
@@ -128,6 +129,7 @@ export function createBot(
             sweepTimer = null;
             await provider.stop();
             await sessions.disconnect?.();
+            await leads.close?.();
         },
 
         status: () => ({
