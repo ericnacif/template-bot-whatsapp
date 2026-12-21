@@ -64,12 +64,12 @@ The router delegates commands and conversation state to a configurable flow engi
 src/
     index.ts        Composition root: picks the provider, health check, shutdown
     bot.ts          createBot(): filter → rate limit → per-contact queue → router
-    messaging/      MessagingProvider port and the whatsapp-web.js adapter
+    messaging/      MessagingProvider port: whatsapp-web.js and Cloud API adapters
     domain/         Message, session, lead and store contracts
     commands/       Keyword-based command handlers
     config/         Flow loading and validation
     flows/          Router and declarative conversation engine
-    health/         Liveness and readiness endpoints
+    http/           /health, /ready and provider routes such as the webhook
     middlewares/    Structured logging and rate limiting
     utils/          Sessions, queues, leads and input validation
 config/flows/       Default JSON conversation
@@ -108,9 +108,30 @@ Scan the QR code from WhatsApp's Linked Devices menu. Local authentication is pe
 docker compose up --build
 ```
 
-Docker Compose runs the bot and Redis, with persistent volumes for authentication, sessions and leads. The health server exposes `/health` and `/ready` on port 3000.
+Docker Compose runs the bot and Redis, with persistent volumes for authentication, sessions and leads. The HTTP server exposes `/health` and `/ready` on port 3000 (`HTTP_PORT`).
 
 For local Redis-backed sessions, set `SESSION_DRIVER=redis` and configure `REDIS_URL` in your environment. See [the example environment file](.env.example) and the [full configuration reference (PT-BR)](README.pt-BR.md#3-configure-as-variáveis-de-ambiente).
+
+## WhatsApp Cloud API
+
+Set `MESSAGING_PROVIDER=cloud` to run the same flows on Meta's official API: messages arrive on a signed webhook and replies go out through the Graph API, with no browser or QR code.
+
+1. Create an app at [developers.facebook.com/apps](https://developers.facebook.com/apps) with the **Connect with customers through WhatsApp** use case.
+2. In **Connect on WhatsApp › API Setup**, click **Generate access token**, note the test number's **Phone number ID** and add your own WhatsApp number as a recipient.
+3. Copy the **App Secret** from **App settings › Basic**.
+4. Start the bot with the variables below and expose port 3000 through an HTTPS tunnel (`cloudflared tunnel --url http://localhost:3000` or `ngrok http 3000`).
+5. In **Connect on WhatsApp › Configuration**, set the **Callback URL** to `https://<your-tunnel>/webhook` and the **Verify token** to `CLOUD_API_VERIFY_TOKEN`, then subscribe to the **messages** field.
+
+```bash
+MESSAGING_PROVIDER=cloud
+CLOUD_API_ACCESS_TOKEN=...
+CLOUD_API_PHONE_NUMBER_ID=...
+CLOUD_API_APP_SECRET=...
+CLOUD_API_VERIFY_TOKEN=...
+CLOUD_API_GRAPH_VERSION=v26.0
+```
+
+The webhook rejects requests whose `X-Hub-Signature-256` does not match (403), bodies over 1 MB (413) and redelivered events. Secrets are read only from environment variables. Details in the [Portuguese guide](README.pt-BR.md#️-whatsapp-cloud-api-api-oficial-da-meta).
 
 ## Customize a conversation
 

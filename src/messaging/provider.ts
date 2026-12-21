@@ -1,4 +1,5 @@
 import type { IncomingMessage } from '../domain/types.ts';
+import type { HttpRoute } from '../http/server.ts';
 
 /** Recebe cada mensagem do canal. A Promise termina quando a mensagem foi processada. */
 export type MessageHandler = (message: IncomingMessage) => Promise<void>;
@@ -20,4 +21,6 @@ export interface MessagingProvider {
     stop(): Promise<void>;
     /** Indica se o canal está conectado e entregando mensagens. */
     isReady(): boolean;
+    /** Rotas HTTP de que o canal precisa (ex.: webhook), servidas junto com o /health. */
+    readonly routes?: readonly HttpRoute[];
 }

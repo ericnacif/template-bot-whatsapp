@@ -42,6 +42,18 @@ describe('WwebjsProvider', () => {
         expect(handler).toHaveBeenCalledWith(message);
     });
 
+    it('não repassa grupos, status nem mensagens próprias', async () => {
+        const handler = vi.fn().mockResolvedValue(undefined);
+        provider.onMessage(handler);
+        await provider.start();
+
+        client.emit('message', makeMessage('oi', '123@g.us'));
+        client.emit('message', makeMessage('oi', 'status@broadcast'));
+        client.emit('message', { ...makeMessage('oi'), fromMe: true });
+
+        expect(handler).not.toHaveBeenCalled();
+    });
+
     it('reconecta com backoff exponencial até o limite', async () => {
         client.initialize.mockRejectedValue(new Error('sem navegador'));
         await provider.start();

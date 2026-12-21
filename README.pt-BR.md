@@ -52,8 +52,8 @@ template-bot-whatsapp/
 │   │   └── configurableFlow.ts # Motor declarativo de atendimento
 │   ├── config/
 │   │   └── flowLoader.ts     # Leitura e validação dos fluxos JSON
-│   ├── health/
-│   │   └── server.ts         # Endpoints /health e /ready
+│   ├── http/
+│   │   └── server.ts         # /health, /ready e rotas do canal (webhook)
 │   ├── commands/
 │   │   ├── index.ts          # Registro de comandos (keyword → handler)
 │   │   └── ping.ts           # Exemplo de comando por palavra-chave
@@ -72,7 +72,9 @@ template-bot-whatsapp/
 │   │   └── types.ts          # Mensagem, sessão, lead e contratos dos stores
 │   ├── messaging/
 │   │   ├── provider.ts       # Porta MessagingProvider (onMessage, start, stop)
-│   │   └── wwebjsProvider.ts # Adaptador whatsapp-web.js com reconexão
+│   │   ├── wwebjsProvider.ts # Adaptador whatsapp-web.js com reconexão
+│   │   ├── cloudApiProvider.ts # Adaptador WhatsApp Cloud API (webhook assinado)
+│   │   └── index.ts          # Escolhe o canal por MESSAGING_PROVIDER
 │   ├── bot.ts                # createBot: filtro → rate limit → fila → router
 │   ├── index.ts              # Ponto de montagem: provider, health check e shutdown
 │   └── config.ts             # Configuração lida do .env
@@ -114,23 +116,24 @@ cp .env.example .env
 
 Edite o `.env` com suas configurações. As variáveis disponíveis:
 
-| Variável                    | Padrão                      | Descrição                                     |
-| --------------------------- | --------------------------- | --------------------------------------------- |
-| `BOT_FLOW_FILE`             | `config/flows/default.json` | Fluxo JSON ativo                              |
-| `SESSION_TTL_MINUTES`       | `30`                        | Tempo de vida da sessão de conversa           |
-| `SESSION_DRIVER`            | `memory`                    | Onde guardar sessões: `memory` ou `redis`     |
-| `REDIS_URL`                 | —                           | URL do Redis (quando `SESSION_DRIVER=redis`)  |
-| `RATE_LIMIT_WINDOW_SECONDS` | `10`                        | Janela do rate limit                          |
-| `RATE_LIMIT_MAX_MESSAGES`   | `5`                         | Máximo de mensagens por janela                |
-| `LOG_LEVEL`                 | `info`                      | Nível de log: `error`/`warn`/`info`/`debug`   |
-| `LOG_MESSAGE_BODY`          | `false`                     | Inclui o texto recebido nos logs              |
-| `LOG_HASH_SECRET`           | —                           | Mantém o hash anônimo estável entre reinícios |
-| `LEAD_STORE_DRIVER`         | `file`                      | Armazena leads em `file` ou `memory`          |
-| `LEAD_STORE_PATH`           | `data/leads.ndjson`         | Arquivo local de leads                        |
-| `HEALTH_ENABLED`            | `true`                      | Ativa os endpoints de saúde                   |
-| `HEALTH_PORT`               | `3000`                      | Porta do servidor de saúde                    |
-| `RECONNECT_INITIAL_SECONDS` | `5`                         | Espera inicial para reconexão                 |
-| `RECONNECT_MAX_SECONDS`     | `60`                        | Espera máxima entre tentativas                |
+| Variável                    | Padrão                      | Descrição                                      |
+| --------------------------- | --------------------------- | ---------------------------------------------- |
+| `BOT_FLOW_FILE`             | `config/flows/default.json` | Fluxo JSON ativo                               |
+| `SESSION_TTL_MINUTES`       | `30`                        | Tempo de vida da sessão de conversa            |
+| `SESSION_DRIVER`            | `memory`                    | Onde guardar sessões: `memory` ou `redis`      |
+| `REDIS_URL`                 | —                           | URL do Redis (quando `SESSION_DRIVER=redis`)   |
+| `RATE_LIMIT_WINDOW_SECONDS` | `10`                        | Janela do rate limit                           |
+| `RATE_LIMIT_MAX_MESSAGES`   | `5`                         | Máximo de mensagens por janela                 |
+| `LOG_LEVEL`                 | `info`                      | Nível de log: `error`/`warn`/`info`/`debug`    |
+| `LOG_MESSAGE_BODY`          | `false`                     | Inclui o texto recebido nos logs               |
+| `LOG_HASH_SECRET`           | —                           | Mantém o hash anônimo estável entre reinícios  |
+| `LEAD_STORE_DRIVER`         | `file`                      | Armazena leads em `file` ou `memory`           |
+| `LEAD_STORE_PATH`           | `data/leads.ndjson`         | Arquivo local de leads                         |
+| `HTTP_PORT`                 | `3000`                      | Porta de /health, /ready e do webhook          |
+| `MESSAGING_PROVIDER`        | `wwebjs`                    | Canal: `wwebjs` (QR Code) ou `cloud` (Meta)    |
+| `CLOUD_API_*`               | —                           | Credenciais da Cloud API (veja a seção abaixo) |
+| `RECONNECT_INITIAL_SECONDS` | `5`                         | Espera inicial para reconexão                  |
+| `RECONNECT_MAX_SECONDS`     | `60`                        | Espera máxima entre tentativas                 |
 
 ### 4. Inicie o bot
 
@@ -242,6 +245,41 @@ O arquivo de leads contém dados pessoais. Defina acesso, retenção e consentim
 ## 🤖 Integração com IA
 
 A IA não vem ativa nesta versão. O roteiro prevê um tipo de passo `ai_reply` no fluxo JSON, desligado por padrão e com provedor plugável (item 10 do [plano de melhorias](docs/PLANO-DE-MELHORIAS.md)).
+
+---
+
+---
+
+## ☁️ WhatsApp Cloud API (API oficial da Meta)
+
+Com `MESSAGING_PROVIDER=cloud`, o bot recebe mensagens por webhook e responde pela Graph API, sem navegador nem QR Code. O mesmo fluxo JSON funciona nos dois canais.
+
+### Passos na Meta (conta de desenvolvedor gratuita)
+
+1. Em [developers.facebook.com/apps](https://developers.facebook.com/apps), clique em **Create App** e escolha o caso de uso **Connect with customers through WhatsApp**.
+2. Em **Connect on WhatsApp › API Setup**, clique em **Generate access token**. Anote o token e o **Phone number ID** do número de teste, e cadastre o seu WhatsApp como destinatário.
+3. Em **App settings › Basic**, copie o **App Secret**. Ele assina cada evento do webhook.
+4. Suba o bot com as variáveis abaixo e exponha a porta 3000 com um túnel HTTPS (por exemplo, `cloudflared tunnel --url http://localhost:3000` ou `ngrok http 3000`).
+5. Em **Connect on WhatsApp › Configuration**, informe a **Callback URL** (`https://<seu-túnel>/webhook`) e o **Verify token** igual a `CLOUD_API_VERIFY_TOKEN`. Clique em **Verify and save** e assine o campo **messages**.
+6. Mande "oi" do seu WhatsApp para o número de teste.
+
+```bash
+MESSAGING_PROVIDER=cloud
+CLOUD_API_ACCESS_TOKEN=...        # token do API Setup (ou de um usuário do sistema)
+CLOUD_API_PHONE_NUMBER_ID=...     # Phone number ID do número de teste
+CLOUD_API_APP_SECRET=...          # App settings › Basic › App Secret
+CLOUD_API_VERIFY_TOKEN=...        # texto qualquer, igual ao informado no painel
+CLOUD_API_GRAPH_VERSION=v26.0
+```
+
+O token gerado no API Setup expira em cerca de 24 horas. Para uso contínuo, crie um token de **usuário do sistema** em **Business Settings › System users**.
+
+### Segurança do webhook
+
+- `GET /webhook` só responde ao desafio quando `hub.verify_token` confere.
+- `POST /webhook` confere o `X-Hub-Signature-256` (HMAC-SHA256 do corpo cru com o App Secret) em tempo constante e responde 403 se não bater.
+- Corpos acima de 1 MB recebem 413. Eventos reenviados pela Meta são descartados pelo id da mensagem.
+- O bot responde 200 antes de processar, para a Meta não reenviar o evento.
 
 ---
 

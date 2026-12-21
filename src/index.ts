@@ -1,19 +1,20 @@
 import { createBot } from './bot.ts';
 import { config } from './config.ts';
-import { closeHealthServer, startHealthServer } from './health/server.ts';
-import { WwebjsProvider } from './messaging/wwebjsProvider.ts';
+import { closeHttpServer, startHttpServer } from './http/server.ts';
+import { createProvider } from './messaging/index.ts';
 import { logError, logWarn } from './middlewares/logger.ts';
 import { errorMessage } from './utils/errors.ts';
 
-// Ponto de montagem: escolhe o canal, liga o health check e trata o desligamento.
-const bot = createBot(new WwebjsProvider());
-const health = config.health.enabled ? startHealthServer({ getStatus: bot.status }) : null;
+// Ponto de montagem: escolhe o canal, liga o servidor HTTP e trata o desligamento.
+const provider = createProvider(config);
+const bot = createBot(provider);
+const server = startHttpServer({ getStatus: bot.status, routes: provider.routes });
 
 async function shutdown(signal: NodeJS.Signals): Promise<void> {
     logWarn('shutting_down', { signal });
     try {
         await bot.stop();
-        await closeHealthServer(health);
+        await closeHttpServer(server);
     } catch (error) {
         logError('shutdown_failed', { error: errorMessage(error) });
     } finally {
