@@ -1,8 +1,6 @@
-import { createClient } from 'redis';
-import { defaultConfig } from '../config.ts';
 import type { ActiveHandoff, Session, SessionStore } from '../domain/types.ts';
-import { logError, logInfo } from '../middlewares/logger.ts';
-import { errorMessage } from './errors.ts';
+import type { RedisClient, RedisConnection } from './redisConnection.ts';
+import { connectRedis } from './redisConnection.ts';
 
 /** Sorted set com os contatos em atendimento humano; o score é quando o bot volta a responder. */
 const HANDOFFS_KEY = 'handoffs';
@@ -17,25 +15,22 @@ const HANDOFFS_KEY = 'handoffs';
 export class RedisSessionStore implements SessionStore {
     private readonly ttlMs: number;
     private readonly ttlSeconds: number;
-    private readonly client: ReturnType<typeof createClient>;
+    private readonly client: RedisClient;
     private readonly ready: Promise<void>;
+    private readonly ownedConnection: RedisConnection | undefined;
 
-    constructor({
-        url = defaultConfig.session.redisUrl,
-        ttlMs = defaultConfig.session.ttlMs,
-    }: { url?: string; ttlMs?: number } = {}) {
-        this.ttlSeconds = Math.max(1, Math.round(ttlMs / 1000));
+    /**
+     * Pass `connection` to share a client (it stays open on `disconnect`), or `url` to let the
+     * store open and close its own.
+     */
+    constructor(options: ({ connection: RedisConnection } | { url: string }) & { ttlMs: number }) {
+        this.ownedConnection = 'url' in options ? connectRedis(options.url) : undefined;
+        const connection = 'connection' in options ? options.connection : this.ownedConnection;
+        if (!connection) throw new Error('RedisSessionStore needs a connection or a url.');
+        this.client = connection.client;
+        this.ready = connection.ready;
+        this.ttlSeconds = Math.max(1, Math.round(options.ttlMs / 1000));
         this.ttlMs = this.ttlSeconds * 1000;
-        this.client = createClient({ url });
-        this.client.on('error', (error: unknown) =>
-            logError('redis_error', { error: errorMessage(error) }),
-        );
-        this.ready = this.client
-            .connect()
-            .then(() => logInfo('redis_connected'))
-            .catch((error: unknown) =>
-                logError('redis_connect_failed', { error: errorMessage(error) }),
-            );
     }
 
     private key(userId: string): string {
@@ -85,10 +80,6 @@ export class RedisSessionStore implements SessionStore {
     }
 
     async disconnect(): Promise<void> {
-        try {
-            await this.client.close();
-        } catch (error) {
-            logError('redis_disconnect_failed', { error: errorMessage(error) });
-        }
+        await this.ownedConnection?.close();
     }
 }

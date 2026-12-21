@@ -13,3 +13,10 @@ export function makeMessage(body: string, from = '551199999999@c.us'): FakeMessa
         reply: vi.fn<(text: string) => Promise<unknown>>().mockResolvedValue(undefined),
     };
 }
+
+/** Same Redis server, another logical database, so integration suites can run in parallel. */
+export function redisDatabaseUrl(url: string, database: number): string {
+    const parsed = new URL(url);
+    parsed.pathname = `/${String(database)}`;
+    return parsed.toString();
+}

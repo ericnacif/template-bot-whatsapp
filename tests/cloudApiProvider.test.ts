@@ -13,6 +13,7 @@ import {
     cloudCredentialsFromConfig,
     extractTextMessages,
     isValidSignature,
+    retryAfterMs,
 } from '../src/messaging/cloudApiProvider.ts';
 import { RateLimiter } from '../src/middlewares/rateLimiter.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
@@ -152,7 +153,7 @@ describe('CloudApiProvider', () => {
         await vi.waitFor(() => {
             expect(errorSpy).toHaveBeenCalled();
         });
-        expect(String(errorSpy.mock.calls[0]?.[0])).toContain('Graph API respondeu 401');
+        expect(String(errorSpy.mock.calls[0]?.[0])).toContain('Graph API answered 401');
     });
 });
 
@@ -203,5 +204,109 @@ describe('cloudCredentialsFromConfig', () => {
         ).toThrow(
             'MESSAGING_PROVIDER=cloud exige as variáveis: CLOUD_API_PHONE_NUMBER_ID, CLOUD_API_APP_SECRET.',
         );
+    });
+});
+
+describe('CloudApiProvider Graph API retries', () => {
+    const graphError = (status: number, headers: Record<string, string> = {}) =>
+        new Response('{"error":{}}', { status, headers });
+
+    function makeProvider(
+        fetchMock: typeof fetch,
+        sleep = vi.fn(async (_ms: number) => undefined),
+    ) {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const provider = new CloudApiProvider({
+            ...credentials,
+            fetch: fetchMock,
+            sleep,
+            retry: { attempts: 3, baseDelayMs: 100, timeoutMs: 5000 },
+        });
+        return { provider, sleep };
+    }
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('retries 5xx with exponential backoff and succeeds', async () => {
+        const fetchMock = vi
+            .fn<typeof fetch>()
+            .mockResolvedValueOnce(graphError(503))
+            .mockResolvedValueOnce(graphError(500))
+            .mockResolvedValueOnce(graphOk());
+        const { provider, sleep } = makeProvider(fetchMock);
+
+        await provider.sendText('5511999999999', 'oi');
+
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        const delays = sleep.mock.calls.map(([ms]) => ms);
+        expect(delays[0]).toBeGreaterThanOrEqual(100);
+        expect(delays[0]).toBeLessThanOrEqual(120);
+        expect(delays[1]).toBeGreaterThanOrEqual(200);
+        expect(delays[1]).toBeLessThanOrEqual(240);
+    });
+
+    it('waits for the Retry-After Meta sends on 429', async () => {
+        const fetchMock = vi
+            .fn<typeof fetch>()
+            .mockResolvedValueOnce(graphError(429, { 'retry-after': '2' }))
+            .mockResolvedValueOnce(graphOk());
+        const { provider, sleep } = makeProvider(fetchMock);
+
+        await provider.sendText('5511999999999', 'oi');
+
+        expect(sleep).toHaveBeenCalledWith(2000);
+    });
+
+    it('does not retry other 4xx, which mean the request is wrong', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(graphError(400));
+        const { provider, sleep } = makeProvider(fetchMock);
+
+        await expect(provider.sendText('5511999999999', 'oi')).rejects.toMatchObject({
+            name: 'GraphApiError',
+            status: 400,
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(sleep).not.toHaveBeenCalled();
+    });
+
+    it('retries network errors and timeouts, then gives up with the last error', async () => {
+        const fetchMock = vi
+            .fn<typeof fetch>()
+            .mockRejectedValueOnce(new TypeError('fetch failed'))
+            .mockRejectedValue(new DOMException('The operation timed out.', 'TimeoutError'));
+        const { provider } = makeProvider(fetchMock);
+
+        await expect(provider.sendText('5511999999999', 'oi')).rejects.toThrow(
+            'Graph API request failed: The operation timed out.',
+        );
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('gives every attempt its own timeout signal', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(graphOk());
+        const { provider } = makeProvider(fetchMock);
+
+        await provider.sendText('5511999999999', 'oi');
+
+        expect(fetchMock.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
+    });
+});
+
+describe('retryAfterMs', () => {
+    it('reads seconds and HTTP dates, capped at 30 s', () => {
+        const now = Date.parse('2026-12-21T12:00:00Z');
+        expect(retryAfterMs('3', now)).toBe(3000);
+        expect(retryAfterMs('Mon, 21 Dec 2026 12:00:05 GMT', now)).toBe(5000);
+        expect(retryAfterMs('3600', now)).toBe(30_000);
+    });
+
+    it('ignores missing, past or invalid values', () => {
+        const now = Date.parse('2026-12-21T12:00:00Z');
+        expect(retryAfterMs(null, now)).toBeUndefined();
+        expect(retryAfterMs('', now)).toBeUndefined();
+        expect(retryAfterMs('-1', now)).toBeUndefined();
+        expect(retryAfterMs('soon', now)).toBeUndefined();
     });
 });

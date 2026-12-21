@@ -151,7 +151,7 @@ CLOUD_API_VERIFY_TOKEN=...       # any string, same as in the dashboard
 CLOUD_API_GRAPH_VERSION=v26.0
 ```
 
-The webhook answers Meta's verification challenge only with the right token, rejects requests whose `X-Hub-Signature-256` does not match (403), caps bodies at 1 MB (413), acknowledges before processing and drops redelivered events. Secrets are read only from environment variables.
+The webhook answers Meta's verification challenge only with the right token, rejects requests whose `X-Hub-Signature-256` does not match (403), caps bodies at 1 MB (413), acknowledges before processing and drops redelivered events by message id (shared through Redis when `SESSION_DRIVER=redis`, so restarts and extra instances agree). Replies retry 429, 5xx, timeouts and network errors with exponential backoff, honouring Meta's `Retry-After`, and each Graph API call times out after 10 seconds. Secrets are read only from environment variables.
 
 ### Docker Compose
 

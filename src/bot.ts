@@ -17,6 +17,7 @@ import { errorMessage } from './utils/errors.ts';
 import { KeyedQueue } from './utils/keyedQueue.ts';
 import { createLeadStore } from './utils/leadStore.ts';
 import { MESSAGES } from './utils/messages.ts';
+import type { RedisConnection } from './utils/redisConnection.ts';
 import { createSessionStore } from './utils/sessionStore.ts';
 
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
@@ -32,6 +33,8 @@ export interface BotDependencies {
     metrics: BotMetrics;
     /** Provedor dos nodes `ai_reply`; `undefined` desliga a IA. */
     ai: AiProvider | undefined;
+    /** Shared Redis client, used by the Redis drivers instead of opening their own. */
+    redis: RedisConnection | undefined;
 }
 
 export interface Bot {
@@ -55,7 +58,7 @@ export function createBot(
     overrides: Partial<BotDependencies> = {},
 ): Bot {
     const config = overrides.config ?? defaultConfig;
-    const sessions = overrides.sessions ?? createSessionStore(config);
+    const sessions = overrides.sessions ?? createSessionStore(config, overrides.redis);
     const leads = overrides.leads ?? createLeadStore(config);
     const rateLimiter = overrides.rateLimiter ?? new RateLimiter(config.rateLimit);
     const metrics =

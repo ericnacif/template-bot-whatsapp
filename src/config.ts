@@ -73,7 +73,7 @@ export function loadConfig(env: Env = process.env) {
         },
         session: {
             ttlMs: int('SESSION_TTL_MINUTES', 30) * 60 * 1000,
-            /** With `redis`, sessions, webhook deduplication and rate limiting share Redis. */
+            /** With `redis`, sessions and webhook deduplication share Redis. */
             driver: enumFromEnv('SESSION_DRIVER', 'memory', ['memory', 'redis'], env),
             redisUrl: string('REDIS_URL', 'redis://127.0.0.1:6379'),
         },

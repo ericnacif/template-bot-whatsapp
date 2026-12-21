@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createClient } from 'redis';
+import { connectRedis } from '../src/utils/redisConnection.ts';
 import { RedisSessionStore } from '../src/utils/redisSessionStore.ts';
 
 // Teste de integração: roda quando REDIS_URL aponta para um Redis descartável (a CI sobe um).
@@ -10,7 +11,7 @@ describe.skipIf(!url)('RedisSessionStore (integração)', () => {
     const admin = createClient({ url });
 
     beforeAll(async () => {
-        store = new RedisSessionStore({ url, ttlMs: 60_000 });
+        store = new RedisSessionStore({ url: url ?? '', ttlMs: 60_000 });
         await admin.connect();
     });
 
@@ -21,6 +22,18 @@ describe.skipIf(!url)('RedisSessionStore (integração)', () => {
     afterAll(async () => {
         await store.disconnect();
         await admin.close();
+    });
+
+    it('leaves a shared connection open on disconnect', async () => {
+        const shared = connectRedis(url ?? '');
+        const borrower = new RedisSessionStore({ connection: shared, ttlMs: 60_000 });
+        await borrower.set('user-shared', { step: 'idle' });
+
+        await borrower.disconnect();
+
+        expect(shared.client.isOpen).toBe(true);
+        await shared.close();
+        expect(shared.client.isOpen).toBe(false);
     });
 
     it('cria, altera e remove a sessão com TTL', async () => {

@@ -1,6 +1,7 @@
 import { defaultConfig } from '../config.ts';
 import type { Config } from '../config.ts';
 import type { ActiveHandoff, Session, SessionStore } from '../domain/types.ts';
+import type { RedisConnection } from './redisConnection.ts';
 import { RedisSessionStore } from './redisSessionStore.ts';
 
 interface Entry {
@@ -69,9 +70,14 @@ export class InMemorySessionStore implements SessionStore {
 }
 
 /** Cria o store de sessão conforme `SESSION_DRIVER`. */
-export function createSessionStore({ session }: Pick<Config, 'session'>): SessionStore {
+export function createSessionStore(
+    { session }: Pick<Config, 'session'>,
+    redis?: RedisConnection,
+): SessionStore {
     if (session.driver === 'redis') {
-        return new RedisSessionStore({ url: session.redisUrl, ttlMs: session.ttlMs });
+        return redis
+            ? new RedisSessionStore({ connection: redis, ttlMs: session.ttlMs })
+            : new RedisSessionStore({ url: session.redisUrl, ttlMs: session.ttlMs });
     }
     return new InMemorySessionStore({ ttlMs: session.ttlMs });
 }

@@ -6,11 +6,14 @@ import type { HttpRoute } from '../http/server.ts';
 import { PayloadTooLargeError, readBody, sendJson, sendText } from '../http/server.ts';
 import { anonymizeUserId, logDebug, logError, logWarn } from '../middlewares/logger.ts';
 import { errorMessage } from '../utils/errors.ts';
+import type { MessageDeduplicator } from './deduplicator.ts';
+import { InMemoryDeduplicator } from './deduplicator.ts';
 import type { MessageHandler, MessagingProvider } from './provider.ts';
 
 const GRAPH_API_URL = 'https://graph.facebook.com';
 const MAX_BODY_BYTES = 1024 * 1024;
-const SEEN_MESSAGE_LIMIT = 1000;
+/** Longest wait honoured from a `Retry-After` header, so one reply never stalls a contact. */
+const MAX_RETRY_AFTER_MS = 30_000;
 
 export interface CloudApiCredentials {
     accessToken: string;
@@ -21,10 +24,61 @@ export interface CloudApiCredentials {
     webhookPath: string;
 }
 
-export interface CloudApiProviderOptions extends CloudApiCredentials {
-    /** Permite trocar o `fetch` nos testes. */
-    fetch?: typeof fetch;
+/** How a Graph API call is retried. */
+export interface GraphRetryPolicy {
+    /** Total attempts, the first one included. */
+    attempts: number;
+    /** Wait before the second attempt; it doubles after each failure (plus jitter). */
+    baseDelayMs: number;
+    /** Each attempt is aborted after this long. */
+    timeoutMs: number;
 }
+
+export const DEFAULT_RETRY_POLICY: GraphRetryPolicy = {
+    attempts: 3,
+    baseDelayMs: 500,
+    timeoutMs: 10_000,
+};
+
+export interface CloudApiProviderOptions extends CloudApiCredentials {
+    /** Swaps `fetch` in tests. */
+    fetch?: typeof fetch;
+    /** Defaults to an in-memory set; use the Redis one with several instances. */
+    deduplicator?: MessageDeduplicator;
+    retry?: Partial<GraphRetryPolicy>;
+    /** Swaps the wait between retries in tests. */
+    sleep?: (ms: number) => Promise<void>;
+}
+
+/** Error from the Graph API, with the HTTP status when there was a response. */
+export class GraphApiError extends Error {
+    readonly status: number | undefined;
+
+    constructor(message: string, status?: number) {
+        super(message);
+        this.name = 'GraphApiError';
+        this.status = status;
+    }
+}
+
+/** 429 (rate limit) and 5xx are transient; other 4xx mean the request itself is wrong. */
+function isRetryableStatus(status: number): boolean {
+    return status === 429 || status >= 500;
+}
+
+/** `Retry-After` in seconds or as an HTTP date, capped; `undefined` when absent or invalid. */
+export function retryAfterMs(header: string | null, now = Date.now()): number | undefined {
+    if (header === null || header.trim() === '') return undefined;
+    const seconds = Number(header);
+    const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
+    if (!Number.isFinite(ms) || ms < 0) return undefined;
+    return Math.min(ms, MAX_RETRY_AFTER_MS);
+}
+
+const defaultSleep = (ms: number) =>
+    new Promise<void>((resolve) => {
+        setTimeout(resolve, ms);
+    });
 
 /** Mensagem de texto como chega no webhook (`entry[].changes[].value.messages[]`). */
 interface CloudTextMessage {
@@ -116,13 +170,24 @@ export class CloudApiProvider implements MessagingProvider {
 
     private readonly credentials: CloudApiCredentials;
     private readonly fetch: typeof fetch;
-    private readonly seenMessageIds = new Set<string>();
+    private readonly deduplicator: MessageDeduplicator;
+    private readonly retry: GraphRetryPolicy;
+    private readonly sleep: (ms: number) => Promise<void>;
     private handler: MessageHandler | null = null;
     private running = false;
 
-    constructor({ fetch: fetchImpl = globalThis.fetch, ...credentials }: CloudApiProviderOptions) {
+    constructor({
+        fetch: fetchImpl = globalThis.fetch,
+        deduplicator = new InMemoryDeduplicator(),
+        retry,
+        sleep = defaultSleep,
+        ...credentials
+    }: CloudApiProviderOptions) {
         this.credentials = credentials;
         this.fetch = fetchImpl;
+        this.deduplicator = deduplicator;
+        this.retry = { ...DEFAULT_RETRY_POLICY, ...retry };
+        this.sleep = sleep;
         this.routes = [
             {
                 method: 'GET',
@@ -155,29 +220,61 @@ export class CloudApiProvider implements MessagingProvider {
         return this.running;
     }
 
-    /** Envia um texto ao contato pela Graph API. */
+    /** Sends a text to the contact through the Graph API. */
     async sendText(to: string, body: string): Promise<void> {
+        await this.postMessage({
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to,
+            type: 'text',
+            text: { preview_url: false, body },
+        });
+    }
+
+    /**
+     * POSTs to `/{phone-number-id}/messages`, retrying 429, 5xx, timeouts and network errors
+     * with exponential backoff (or the `Retry-After` Meta sends). Delivery is at least once:
+     * a timed-out request may have gone through, and the retry can repeat that message.
+     */
+    private async postMessage(payload: Record<string, unknown>): Promise<void> {
         const { graphApiVersion, phoneNumberId, accessToken } = this.credentials;
-        const response = await this.fetch(
-            `${GRAPH_API_URL}/${graphApiVersion}/${phoneNumberId}/messages`,
-            {
-                method: 'POST',
-                headers: {
-                    authorization: `Bearer ${accessToken}`,
-                    'content-type': 'application/json',
-                },
-                body: JSON.stringify({
-                    messaging_product: 'whatsapp',
-                    recipient_type: 'individual',
-                    to,
-                    type: 'text',
-                    text: { preview_url: false, body },
-                }),
-            },
-        );
-        if (!response.ok) {
-            const detail = await response.text();
-            throw new Error(`Graph API respondeu ${response.status}: ${detail.slice(0, 300)}`);
+        const url = `${GRAPH_API_URL}/${graphApiVersion}/${phoneNumberId}/messages`;
+
+        for (let attempt = 1; ; attempt += 1) {
+            let error: GraphApiError;
+            let waitMs: number | undefined;
+            try {
+                const response = await this.fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        authorization: `Bearer ${accessToken}`,
+                        'content-type': 'application/json',
+                    },
+                    body: JSON.stringify(payload),
+                    signal: AbortSignal.timeout(this.retry.timeoutMs),
+                });
+                if (response.ok) return;
+                const detail = (await response.text()).slice(0, 300);
+                error = new GraphApiError(
+                    `Graph API answered ${String(response.status)}: ${detail}`,
+                    response.status,
+                );
+                if (!isRetryableStatus(response.status)) throw error;
+                waitMs = retryAfterMs(response.headers.get('retry-after'));
+            } catch (caught) {
+                if (caught instanceof GraphApiError) throw caught;
+                error = new GraphApiError(`Graph API request failed: ${errorMessage(caught)}`);
+            }
+
+            if (attempt >= this.retry.attempts) throw error;
+            const backoff = this.retry.baseDelayMs * 2 ** (attempt - 1);
+            const delay = waitMs ?? backoff + Math.random() * backoff * 0.2;
+            logWarn('graph_api_retry', {
+                attempt,
+                status: error.status,
+                delayMs: Math.round(delay),
+            });
+            await this.sleep(delay);
         }
     }
 
@@ -232,19 +329,23 @@ export class CloudApiProvider implements MessagingProvider {
             return;
         }
 
-        // A Meta reenvia eventos sem 200 rápido; o processamento continua depois da resposta.
+        // Meta resends events that are not acknowledged quickly, so processing continues
+        // after the 200.
         sendJson(response, 200, { status: 'received' });
         for (const message of extractTextMessages(payload)) {
-            this.dispatch(message);
+            void this.dispatch(message);
         }
     }
 
-    private dispatch(cloudMessage: CloudTextMessage): void {
+    private async dispatch(cloudMessage: CloudTextMessage): Promise<void> {
         if (!this.running || !this.handler) return;
-        if (this.isDuplicate(cloudMessage.id)) {
+        // Claimed before processing: a message whose processing fails is not retried, which
+        // avoids replying twice when the failure happened after the reply went out.
+        if (!(await this.deduplicator.claim(cloudMessage.id))) {
             logDebug('cloud_message_duplicate');
             return;
         }
+        const handler = this.handler;
 
         const message: IncomingMessage = {
             from: cloudMessage.from,
@@ -252,23 +353,12 @@ export class CloudApiProvider implements MessagingProvider {
             reply: (text) => this.sendText(cloudMessage.from, text),
         };
 
-        this.handler(message).catch((error: unknown) => {
+        await handler(message).catch((error: unknown) => {
             logError('cloud_message_failed', {
                 userHash: anonymizeUserId(cloudMessage.from),
                 error: errorMessage(error),
             });
         });
-    }
-
-    /** A Meta pode entregar o mesmo evento mais de uma vez; guarda os últimos ids vistos. */
-    private isDuplicate(id: string): boolean {
-        if (this.seenMessageIds.has(id)) return true;
-        this.seenMessageIds.add(id);
-        if (this.seenMessageIds.size > SEEN_MESSAGE_LIMIT) {
-            const oldest = this.seenMessageIds.values().next().value;
-            if (oldest !== undefined) this.seenMessageIds.delete(oldest);
-        }
-        return false;
     }
 }
 

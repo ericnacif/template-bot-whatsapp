@@ -337,7 +337,8 @@ O token gerado no API Setup expira em cerca de 24 horas. Para uso contínuo, cri
 
 - `GET /webhook` só responde ao desafio quando `hub.verify_token` confere.
 - `POST /webhook` confere o `X-Hub-Signature-256` (HMAC-SHA256 do corpo cru com o App Secret) em tempo constante e responde 403 se não bater.
-- Corpos acima de 1 MB recebem 413. Eventos reenviados pela Meta são descartados pelo id da mensagem.
+- Corpos acima de 1 MB recebem 413. Eventos reenviados pela Meta são descartados pelo id da mensagem. Com `SESSION_DRIVER=redis`, esse registro fica no Redis e vale entre reinícios e entre instâncias.
+- As respostas pela Graph API têm timeout de 10 segundos e são repetidas em 429, 5xx, timeout e erro de rede, com backoff exponencial e respeitando o `Retry-After` da Meta.
 - O bot responde 200 antes de processar, para a Meta não reenviar o evento.
 
 ---
@@ -353,7 +354,7 @@ SESSION_DRIVER=redis
 REDIS_URL=redis://127.0.0.1:6379
 ```
 
-Os dois drivers usam a mesma interface (`get`/`set`/`reset`/`activeHandoffs`), então os fluxos não mudam. No Redis, os atendimentos humanos ficam também num sorted set, para listar e contar sem varrer as chaves.
+Com Redis, o mesmo cliente também guarda a deduplicação dos webhooks da Cloud API. Os dois drivers usam a mesma interface (`get`/`set`/`reset`/`activeHandoffs`), então os fluxos não mudam. No Redis, os atendimentos humanos ficam também num sorted set, para listar e contar sem varrer as chaves.
 
 ---
 

@@ -6,6 +6,8 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
 ### Added
 
+- Graph API replies retry 429, 5xx, timeouts and network errors with exponential backoff and jitter, honour `Retry-After`, and time out after 10 seconds per attempt.
+- With `SESSION_DRIVER=redis`, Cloud API webhook deduplication lives in Redis (`SET NX EX`), so restarts and parallel instances do not answer the same message twice. Sessions and deduplication share one Redis client.
 - JSON Schema for flows (`schemas/flow.schema.json`), referenced by every bundled flow through `$schema`, for autocompletion and validation in the editor. A test keeps it in step with the loader.
 
 ### Changed

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { defaultConfig } from '../src/config.ts';
 import { CloudApiProvider } from '../src/messaging/cloudApiProvider.ts';
+import { InMemoryDeduplicator, RedisDeduplicator } from '../src/messaging/deduplicator.ts';
+import type { RedisConnection } from '../src/utils/redisConnection.ts';
 import { createProvider } from '../src/messaging/index.ts';
 import { WwebjsProvider } from '../src/messaging/wwebjsProvider.ts';
 
@@ -35,5 +37,14 @@ describe('createProvider', () => {
         });
         expect(provider).toBeInstanceOf(WwebjsProvider);
         expect(provider.routes).toBeUndefined();
+    });
+
+    it('shares webhook deduplication through Redis when a connection is given', () => {
+        const config = { ...defaultConfig, messaging: { provider: 'cloud' as const }, cloud };
+        const redis = { client: {}, ready: Promise.resolve() } as unknown as RedisConnection;
+        const dedupOf = (provider: unknown) => (provider as { deduplicator: unknown }).deduplicator;
+
+        expect(dedupOf(createProvider(config, { redis }))).toBeInstanceOf(RedisDeduplicator);
+        expect(dedupOf(createProvider(config))).toBeInstanceOf(InMemoryDeduplicator);
     });
 });
