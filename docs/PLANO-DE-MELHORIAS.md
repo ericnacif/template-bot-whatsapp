@@ -75,9 +75,11 @@ Regras gerais:
 
 **Pronto quando:**
 
-- [ ] não há PR do Dependabot aberto há mais de 7 dias;
-- [ ] a CI está verde na `main` rodando na LTS escolhida;
+- [x] não há PR do Dependabot aberto há mais de 7 dias;
+- [x] a CI está verde na `main` rodando na LTS escolhida;
 - [ ] a descrição em inglês aparece na página do repositório.
+
+> Código concluído em 21/12/2026: Node 26 LTS (suporte até 30/04/2029) em #23 e dependências em #24, que substitui os 6 PRs do Dependabot. A descrição e a homepage do repositório são configuradas pelo dono no GitHub (About), porque o acesso automatizado não altera as configurações do repositório.
 
 ### 2. Limpeza de código morto e validação completa do fluxo — 1 h ✅
 
