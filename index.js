@@ -67,7 +67,7 @@ async function processMessage(message) {
     }
 
     try {
-        await handleMessage(client, message);
+        await handleMessage(message);
     } catch (error) {
         logError('message_processing_failed', {
             userHash: anonymizeUserId(message.from),

@@ -65,7 +65,7 @@ async function pump() {
 
         if (input !== '') {
             try {
-                await handleMessage({}, makeMessage(input));
+                await handleMessage(makeMessage(input));
             } catch (error) {
                 console.error(`\n⚠️  Erro no fluxo: ${error.message}\n`);
             }

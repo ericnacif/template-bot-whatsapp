@@ -2,7 +2,7 @@
 
 [English](README.md) · Português (Brasil)
 
-> Boilerplate open source para criar bots de WhatsApp com fluxos de atendimento, sessões, Redis, testes e estrutura preparada para integração com IA.
+> Boilerplate open source para criar bots de WhatsApp com fluxos de atendimento, sessões, Redis e testes.
 
 <p align="center">
   <img src="https://img.shields.io/badge/Node.js-18+-339933?style=for-the-badge&logo=node.js&logoColor=white" />
@@ -31,7 +31,6 @@
 - ✅ **Saúde e reconexão** — endpoints de liveness/readiness e retry progressivo
 - ✅ **Logs estruturados e privados** — identificadores anônimos e corpo oculto por padrão
 - ✅ **Cobertura automatizada** — Vitest, ESLint, Prettier e limites na CI
-- ✅ **Guia de integração com IA** — exemplos para OpenAI, Gemini ou Claude
 
 ## 📌 Status do projeto
 
@@ -49,8 +48,7 @@ template-bot-whatsapp/
 │   ├── flows/
 │   │   ├── router.js         # Roteador central — toda mensagem passa por aqui
 │   │   ├── mainMenu.js       # Carrega o fluxo configurado
-│   │   ├── configurableFlow.js # Motor declarativo de atendimento
-│   │   └── iaFlow.js         # Guia para plugar IA (OpenAI/Gemini/Claude)
+│   │   └── configurableFlow.js # Motor declarativo de atendimento
 │   ├── config/
 │   │   └── flowLoader.js     # Leitura e validação dos fluxos JSON
 │   ├── health/
@@ -125,9 +123,6 @@ Edite o `.env` com suas configurações. As variáveis disponíveis:
 | `HEALTH_PORT`               | `3000`                      | Porta do servidor de saúde                    |
 | `RECONNECT_INITIAL_SECONDS` | `5`                         | Espera inicial para reconexão                 |
 | `RECONNECT_MAX_SECONDS`     | `60`                        | Espera máxima entre tentativas                |
-| `OPENAI_API_KEY`            | —                           | Chave da OpenAI (opcional)                    |
-| `GEMINI_API_KEY`            | —                           | Chave do Gemini (opcional)                    |
-| `ANTHROPIC_API_KEY`         | —                           | Chave da Anthropic/Claude (opcional)          |
 
 ### 4. Inicie o bot
 
@@ -237,29 +232,9 @@ O arquivo de leads contém dados pessoais. Defina acesso, retenção e consentim
 
 ---
 
-## 🤖 Preparando uma integração com IA
+## 🤖 Integração com IA
 
-A IA não vem ativa. O arquivo `src/flows/iaFlow.js` contém exemplos comentados; escolha um provedor, instale o SDK e implemente limites, histórico e tratamento de erros conforme o seu caso.
-
-```bash
-npm install openai
-```
-
-```js
-// src/flows/iaFlow.js
-const OpenAI = require('openai');
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-
-async function iaFlow(message) {
-    const completion = await openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        messages: [{ role: 'user', content: message.body }],
-    });
-    return message.reply(completion.choices[0].message.content);
-}
-```
-
-Depois registre no `router.js` como qualquer outro fluxo.
+A IA não vem ativa nesta versão. O roteiro prevê um tipo de passo `ai_reply` no fluxo JSON, desligado por padrão e com provedor plugável (item 10 do [plano de melhorias](docs/PLANO-DE-MELHORIAS.md)).
 
 ---
 

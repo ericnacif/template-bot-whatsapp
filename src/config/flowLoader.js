@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { isKnownValidator, validators } = require('../utils/inputValidators');
 
 function validateFlow(flow) {
     if (!flow || typeof flow !== 'object') throw new Error('O fluxo deve ser um objeto JSON.');
@@ -33,12 +34,29 @@ function validateFlow(flow) {
             }
         }
 
+        if (node.type === 'input') validateInputNode(nodeId, node);
+
         if (node.next && !flow.nodes[node.next]) {
             throw new Error(`O node "${nodeId}" aponta para "${node.next}", que não existe.`);
         }
     }
 
     return flow;
+}
+
+function validateInputNode(nodeId, node) {
+    if (!node.field || typeof node.field !== 'string') {
+        throw new Error(`O node input "${nodeId}" precisa de um field (string).`);
+    }
+    if (!node.next) {
+        throw new Error(`O node input "${nodeId}" precisa de um next.`);
+    }
+    if (node.validator !== undefined && !isKnownValidator(node.validator)) {
+        const known = [...Object.keys(validators), 'date_after:<campo>'].join(', ');
+        throw new Error(
+            `O node "${nodeId}" usa o validador desconhecido "${node.validator}". Use um destes: ${known}.`,
+        );
+    }
 }
 
 function loadFlow(filePath) {

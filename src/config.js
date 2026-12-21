@@ -57,11 +57,6 @@ const config = {
         initialDelayMs: intFromEnv('RECONNECT_INITIAL_SECONDS', 5) * 1000,
         maxDelayMs: intFromEnv('RECONNECT_MAX_SECONDS', 60) * 1000,
     },
-    ai: {
-        openaiApiKey: process.env.OPENAI_API_KEY || '',
-        geminiApiKey: process.env.GEMINI_API_KEY || '',
-        anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
-    },
 };
 
 module.exports = { config, intFromEnv, boolFromEnv, enumFromEnv };

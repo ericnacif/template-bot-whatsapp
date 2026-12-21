@@ -81,7 +81,7 @@ Regras gerais:
 
 > Código concluído em 21/12/2026: Node 26 LTS (suporte até 30/04/2029) em #23 e dependências em #24, que substitui os 6 PRs do Dependabot. A descrição e a homepage do repositório são configuradas pelo dono no GitHub (About), porque o acesso automatizado não altera as configurações do repositório.
 
-### 2. Limpeza de código morto e validação completa do fluxo — 1 h
+### 2. Limpeza de código morto e validação completa do fluxo — 1 h ✅
 
 - Remover `src/flows/iaFlow.js`, as mensagens duplicadas de `src/utils/messages.js`, as chaves `config.ai` e as variáveis de IA do `.env.example`, além do parâmetro `client` sem uso. A integração com IA continua citada como trabalho futuro (item 10).
 - O `flowLoader` passa a rejeitar, no carregamento, um `validator` desconhecido e um node `input` sem `field`.
@@ -89,10 +89,12 @@ Regras gerais:
 
 **Pronto quando:**
 
-- [ ] um teste mostra que um JSON com validador inválido falha no `loadFlow` com uma mensagem clara;
-- [ ] um teste mostra que um node `input` sem `field` também falha;
-- [ ] `grep -r "iaFlow\|OPENAI_API_KEY" src .env.example` não encontra nada;
-- [ ] `npm run check` passa.
+- [x] um teste mostra que um JSON com validador inválido falha no `loadFlow` com uma mensagem clara;
+- [x] um teste mostra que um node `input` sem `field` também falha;
+- [x] `grep -r "iaFlow\|OPENAI_API_KEY" src .env.example` não encontra nada;
+- [x] `npm run check` passa.
+
+> Concluído em 21/12/2026. O `flowLoader` também passou a exigir `next` em nodes `input`, que antes quebrava a conversa no último passo. 60 testes passando.
 
 ### 3. Migração para TypeScript, modo strict — 4,5 h
 

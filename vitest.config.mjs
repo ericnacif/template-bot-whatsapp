@@ -8,7 +8,7 @@ export default defineConfig({
             provider: 'v8',
             reporter: ['text', 'json-summary'],
             include: ['src/**/*.js'],
-            exclude: ['src/flows/iaFlow.js', 'src/utils/redisSessionStore.js'],
+            exclude: ['src/utils/redisSessionStore.js'],
             thresholds: {
                 statements: 75,
                 branches: 70,
