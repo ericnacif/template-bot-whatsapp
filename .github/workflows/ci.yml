@@ -106,6 +106,7 @@ jobs:
 
             - name: Compose creates the database schema
               run: |
+                  docker rm -f bot  # libera a porta 3000 usada pelo teste do /health
                   touch .env
                   docker compose up -d --wait --wait-timeout 120
                   docker compose exec -T postgres \
