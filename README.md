@@ -153,13 +153,13 @@ CLOUD_API_GRAPH_VERSION=v26.0
 
 The webhook answers Meta's verification challenge only with the right token, rejects requests whose `X-Hub-Signature-256` does not match (403), caps bodies at 1 MB (413), acknowledges before processing and drops redelivered events. Secrets are read only from environment variables.
 
-### Docker and Redis
+### Docker Compose
 
 ```bash
 docker compose up --build
 ```
 
-Compose runs the bot, Redis for sessions and PostgreSQL for leads, with persistent volumes. The HTTP server exposes `/health` and `/ready` on port 3000 (`HTTP_PORT`). The full variable reference is in [the example environment file](.env.example) and the [Portuguese guide](README.pt-BR.md#3-configure-as-variáveis-de-ambiente).
+Compose runs the bot, Redis for sessions and PostgreSQL for leads, with persistent volumes. One HTTP port (3000, `HTTP_PORT`) serves `/health`, `/ready`, `/metrics`, the Cloud API webhook and, with `ADMIN_API_TOKEN`, the admin API and panel. The full variable reference is in [the example environment file](.env.example) and the [Portuguese guide](README.pt-BR.md#3-configure-as-variáveis-de-ambiente).
 
 ### Leads in PostgreSQL
 

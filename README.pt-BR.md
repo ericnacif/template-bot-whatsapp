@@ -402,7 +402,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-O Compose inicia o bot, o Redis (sessões) e o PostgreSQL (leads), preserva autenticação, sessões e leads em volumes e publica os endpoints de saúde na porta `3000`. Na primeira execução, escaneie o QR Code exibido no terminal.
+O Compose inicia o bot, o Redis (sessões) e o PostgreSQL (leads), preserva autenticação, sessões e leads em volumes e serve na porta `3000` o `/health`, o `/ready`, o `/metrics`, o webhook da Cloud API e, com `ADMIN_API_TOKEN`, a API e o painel. Na primeira execução, escaneie o QR Code exibido no terminal.
 
 ### Imagem publicada
 
