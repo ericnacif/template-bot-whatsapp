@@ -38,13 +38,13 @@ docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pou
 - ✅ **Fila por usuário** — mensagens do mesmo contato são processadas na ordem correta
 - ✅ **Captura de leads** — armazenamento local estruturado para demonstrações
 - ✅ **Atendimento humano** — pausa automática do bot durante o handoff
-- ✅ **Saúde e reconexão** — endpoints de liveness/readiness e retry progressivo
+- ✅ **Saúde, métricas e reconexão** — liveness/readiness, `/metrics` no formato Prometheus e retry progressivo
 - ✅ **Logs estruturados e privados** — identificadores anônimos e corpo oculto por padrão
 - ✅ **Cobertura automatizada** — 99 testes, ESLint type-aware, Prettier, typecheck e limites na CI
 
 ## 📌 Status do projeto
 
-Versão 2.1.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA ainda não vem ativa.
+Versão 2.2.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA ainda não vem ativa.
 
 As decisões de arquitetura estão registradas em [ADRs](docs/adr/README.md): [TypeScript e união discriminada para o fluxo](docs/adr/0001-typescript-and-discriminated-union-for-flows.md) e [porta de mensageria com dois providers](docs/adr/0002-messaging-port-with-two-providers.md).
 
@@ -309,7 +309,7 @@ SESSION_DRIVER=redis
 REDIS_URL=redis://127.0.0.1:6379
 ```
 
-Os dois drivers usam a mesma interface (`get`/`set`/`reset`), então os fluxos não mudam.
+Os dois drivers usam a mesma interface (`get`/`set`/`reset`/`activeHandoffs`), então os fluxos não mudam. No Redis, os atendimentos humanos ficam também num sorted set, para listar e contar sem varrer as chaves.
 
 ---
 
@@ -320,6 +320,21 @@ Os dois drivers usam a mesma interface (`get`/`set`/`reset`), então os fluxos n
 - No WhatsApp Web, após uma desconexão, o cliente tenta se conectar novamente com espera progressiva até o limite configurado.
 
 O healthcheck do contêiner usa o endpoint de liveness. Orquestradores e balanceadores devem usar `/ready` para decidir quando enviar tráfego.
+
+## 📈 Métricas
+
+`GET /metrics` responde no formato do Prometheus, na mesma porta. Nenhum label leva número de telefone ou texto de mensagem.
+
+| Métrica                                    | Tipo      | O que mede                                             |
+| ------------------------------------------ | --------- | ------------------------------------------------------ |
+| `whatsapp_bot_messages_received_total`     | counter   | Mensagens aceitas do canal                             |
+| `whatsapp_bot_messages_failed_total`       | counter   | Mensagens que falharam e receberam a resposta de erro  |
+| `whatsapp_bot_messages_rate_limited_total` | counter   | Mensagens barradas pelo rate limit                     |
+| `whatsapp_bot_leads_saved_total{flow}`     | counter   | Leads salvos, por fluxo                                |
+| `whatsapp_bot_handoffs_active`             | gauge     | Contatos em atendimento humano, com o bot em silêncio  |
+| `whatsapp_bot_message_processing_seconds`  | histogram | Tempo de processamento, da fila por contato à resposta |
+
+Também saem as métricas padrão do processo Node (CPU, memória, atraso do event loop, GC), com o mesmo prefixo. O gauge de atendimentos lê o store de sessões na hora da coleta, então continua certo depois de um reinício com Redis. Deixe o endpoint numa rede interna.
 
 ---
 
@@ -400,8 +415,9 @@ A Cloud API não precisa de SDK: o adaptador usa o `fetch` nativo do Node.
 O roteiro está no [plano de melhorias](docs/PLANO-DE-MELHORIAS.md).
 
 - **v2.0.0:** TypeScript strict, porta de mensageria, adaptador da WhatsApp Cloud API, Node 26 LTS, ADRs e cobertura acima de 90%.
-- **v2.1.0 (atual):** imagem Docker publicada no GHCR e demo em 1 comando.
-- **Próximos:** métricas Prometheus, leads no PostgreSQL, passo de IA no fluxo e painel web com API de leitura.
+- **v2.1.0:** imagem Docker publicada no GHCR e demo em 1 comando.
+- **v2.2.0 (atual):** métricas no formato Prometheus em `/metrics`.
+- **Próximos:** leads no PostgreSQL, passo de IA no fluxo e painel web com API de leitura.
 
 ---
 

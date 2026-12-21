@@ -5,9 +5,10 @@ import type { IncomingMessage, LeadStore, SessionStore } from './domain/types.ts
 import { createRouter } from './flows/router.ts';
 import type { MessageRouter } from './flows/router.ts';
 import type { Flow } from './flows/types.ts';
-import type { HealthStatus } from './http/server.ts';
+import type { HealthStatus, HttpRoute } from './http/server.ts';
 import type { MessagingProvider } from './messaging/provider.ts';
 import { anonymizeUserId, logError, logWarn } from './middlewares/logger.ts';
+import { BotMetrics } from './observability/metrics.ts';
 import { RateLimiter } from './middlewares/rateLimiter.ts';
 import { errorMessage } from './utils/errors.ts';
 import { KeyedQueue } from './utils/keyedQueue.ts';
@@ -25,12 +26,15 @@ export interface BotDependencies {
     leads: LeadStore;
     rateLimiter: RateLimiter;
     router: MessageRouter;
+    metrics: BotMetrics;
 }
 
 export interface Bot {
     start: () => Promise<void>;
     stop: () => Promise<void>;
     status: () => HealthStatus;
+    /** Rotas HTTP do bot, como o `/metrics`. */
+    routes: readonly HttpRoute[];
 }
 
 /**
@@ -49,9 +53,21 @@ export function createBot(
     const sessions = overrides.sessions ?? createSessionStore(config);
     const leads = overrides.leads ?? createLeadStore(config);
     const rateLimiter = overrides.rateLimiter ?? new RateLimiter(config.rateLimit);
+    const metrics =
+        overrides.metrics ??
+        new BotMetrics({
+            countActiveHandoffs: async () => (await sessions.activeHandoffs(Date.now())).length,
+        });
     const router =
         overrides.router ??
-        createRouter({ flow: overrides.flow ?? loadFlow(config.bot.flowFile), sessions, leads });
+        createRouter({
+            flow: overrides.flow ?? loadFlow(config.bot.flowFile),
+            sessions,
+            leads,
+            onLeadSaved: (lead) => {
+                metrics.leadSaved(lead.flowId);
+            },
+        });
     const queue = new KeyedQueue();
     let sweepTimer: NodeJS.Timeout | null = null;
 
@@ -65,22 +81,28 @@ export function createBot(
 
     async function process(message: IncomingMessage): Promise<void> {
         const userHash = anonymizeUserId(message.from);
+        const stopTimer = metrics.startProcessingTimer();
         try {
             await router(message);
         } catch (error) {
+            metrics.messageFailed();
             logError('message_processing_failed', {
                 userHash,
                 error: errorMessage(error),
                 stack: error instanceof Error ? error.stack : undefined,
             });
             await replySafely(message, MESSAGES.error);
+        } finally {
+            stopTimer();
         }
     }
 
     async function handle(message: IncomingMessage): Promise<void> {
         if (message.fromMe || message.body.trim() === '') return;
+        metrics.messageReceived();
 
         if (!rateLimiter.allow(message.from)) {
+            metrics.messageRateLimited();
             logWarn('rate_limited', { userHash: anonymizeUserId(message.from) });
             await replySafely(message, MESSAGES.rateLimited);
             return;
@@ -113,5 +135,7 @@ export function createBot(
             provider: provider.name,
             queueSize: queue.size(),
         }),
+
+        routes: [metrics.route],
     };
 }

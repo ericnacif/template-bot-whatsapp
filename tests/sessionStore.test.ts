@@ -44,3 +44,30 @@ describe('createSessionStore', () => {
         expect(store.ttlMs).toBe(1234);
     });
 });
+
+describe('InMemorySessionStore.activeHandoffs', () => {
+    it('lista só atendimentos humanos em andamento, do que termina primeiro ao último', async () => {
+        const store = new InMemorySessionStore({ ttlMs: 60 * 60 * 1000 });
+        const now = Date.now();
+        await store.set('later', { step: 'human_handoff', handoffUntil: now + 20 * 60_000 });
+        await store.set('sooner', { step: 'human_handoff', handoffUntil: now + 5 * 60_000 });
+        await store.set('expired', { step: 'human_handoff', handoffUntil: now - 1 });
+        await store.set('menu', { step: 'main_menu' });
+
+        const active = await store.activeHandoffs(now);
+
+        expect(active.map((item) => item.contactId)).toEqual(['sooner', 'later']);
+        expect(active[0]?.until).toBe(now + 5 * 60_000);
+    });
+
+    it('termina o handoff junto com a sessão quando ela expira antes', async () => {
+        const store = new InMemorySessionStore({ ttlMs: 1000 });
+        const now = Date.now();
+        await store.set('user', { step: 'human_handoff', handoffUntil: now + 60 * 60_000 });
+
+        const [entry] = await store.activeHandoffs(now);
+
+        expect(entry?.until).toBeLessThanOrEqual(now + 1000 + 50);
+        expect(await store.activeHandoffs(now + 5000)).toEqual([]);
+    });
+});

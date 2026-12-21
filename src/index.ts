@@ -8,7 +8,10 @@ import { errorMessage } from './utils/errors.ts';
 // Ponto de montagem: escolhe o canal, liga o servidor HTTP e trata o desligamento.
 const provider = createProvider(config);
 const bot = createBot(provider);
-const server = startHttpServer({ getStatus: bot.status, routes: provider.routes });
+const server = startHttpServer({
+    getStatus: bot.status,
+    routes: [...(provider.routes ?? []), ...bot.routes],
+});
 
 async function shutdown(signal: NodeJS.Signals): Promise<void> {
     logWarn('shutting_down', { signal });

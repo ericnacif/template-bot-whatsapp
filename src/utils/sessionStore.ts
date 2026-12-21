@@ -1,6 +1,6 @@
 import { config } from '../config.ts';
 import type { Config } from '../config.ts';
-import type { Session, SessionStore } from '../domain/types.ts';
+import type { ActiveHandoff, Session, SessionStore } from '../domain/types.ts';
 import { RedisSessionStore } from './redisSessionStore.ts';
 
 interface Entry {
@@ -45,6 +45,16 @@ export class InMemorySessionStore implements SessionStore {
 
     async reset(userId: string): Promise<void> {
         this.sessions.delete(userId);
+    }
+
+    async activeHandoffs(now: number): Promise<ActiveHandoff[]> {
+        const active: ActiveHandoff[] = [];
+        for (const [contactId, { data, updatedAt }] of this.sessions) {
+            if (data.step !== 'human_handoff' || data.handoffUntil === undefined) continue;
+            const until = Math.min(data.handoffUntil, updatedAt + this.ttlMs);
+            if (until > now) active.push({ contactId, until });
+        }
+        return active.sort((a, b) => a.until - b.until);
     }
 
     /** Remove sessões expiradas, evitando crescimento indefinido de memória. */

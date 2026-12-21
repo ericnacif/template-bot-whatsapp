@@ -204,14 +204,16 @@ Só começa depois da `v2.0.0` publicada.
 >
 > **Pendente:** a imagem só aparece depois que o dono do repositório publica uma release. Na primeira publicação, o pacote no GHCR nasce privado e precisa ser tornado público uma vez (Package settings › Change visibility).
 
-### 8. Métricas no formato Prometheus — 1 h
+### 8. Métricas no formato Prometheus — 1 h ✅
 
 - Endpoint `/metrics` com mensagens recebidas, erros, mensagens barradas pelo rate limit, leads salvos e transbordos ativos.
 
 **Pronto quando:**
 
-- [ ] um teste confere os contadores depois de uma conversa simulada;
-- [ ] o endpoint está documentado no README.
+- [x] um teste confere os contadores depois de uma conversa simulada;
+- [x] o endpoint está documentado no README.
+
+> Concluído em 21/12/2026 (v2.2.0), com `prom-client` e um registro por bot. Além do pedido: histograma do tempo de processamento e métricas do processo Node. O gauge de transbordos lê o store de sessões na hora da coleta (`activeHandoffs`), que o item 11 também usa; no Redis, os atendimentos ficam num sorted set. O driver Redis ganhou teste de integração, com Redis de serviço na CI.
 
 ### 9. Leads no PostgreSQL — 3,5 h
 

@@ -2,6 +2,14 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [2.2.0] - 2026-12-21
+
+### Adicionado
+
+- `GET /metrics` no formato do Prometheus: mensagens recebidas, com falha e barradas pelo rate limit, leads salvos por fluxo, atendimentos humanos ativos, histograma do tempo de processamento e métricas do processo Node.
+- `SessionStore.activeHandoffs(now)` lista os contatos em atendimento humano. No Redis, um sorted set guarda os atendimentos para listar e contar sem varrer chaves.
+- Teste de integração do driver Redis, com um Redis de serviço na CI.
+
 ## [2.1.0] - 2026-12-21
 
 ### Adicionado
