@@ -6,82 +6,97 @@
   <a href="README.pt-BR.md">Português (Brasil)</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#demo">Demo</a> ·
-  <a href="#architecture">Architecture</a>
+  <a href="#architecture">Architecture</a> ·
+  <a href="docs/portfolio-case.md">Case study</a>
 </p>
 
 # WhatsApp Bot Boilerplate
 
-An open-source TypeScript starter for building configurable WhatsApp chatbots, with a declarative conversation engine, per-contact sessions, lead capture and human handoff.
+A TypeScript WhatsApp chatbot with a declarative conversation engine, per-contact sessions, lead capture and human handoff. It runs on the **official WhatsApp Cloud API** or on **WhatsApp Web**, behind the same messaging port.
 
-[![CI](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/ci.yml/badge.svg)](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-
-Built as a reusable foundation for prototypes, controlled automation and learning. It uses the unofficial WhatsApp Web integration `whatsapp-web.js`; it is not a production-ready WhatsApp Business platform.
+[![CI](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/ci.yml/badge.svg)](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/ci.yml)
+![Coverage](https://img.shields.io/badge/coverage-94.8%25%20lines-brightgreen)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-26%20LTS-339933?logo=node.js&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ## Demo
 
 ![Demo of the fictional guesthouse booking flow](docs/demo-pousada.gif)
 
-The fictional Pousada Serra Verde example demonstrates a complete customer journey: browse accommodation, submit a booking request, validate input, save the lead and request human assistance.
+The fictional Pousada Serra Verde shows a complete customer journey: browse rooms, request a booking, validate dates, save the lead and hand the chat over to a human.
 
-Try it without a WhatsApp account or external API credentials:
+Try it in your terminal, with no WhatsApp account or API keys:
 
 ```bash
 npm ci
 npm run simulate:pousada
 ```
 
-Use `/sair` to exit. The demo is in Portuguese and uses the same conversation engine as the WhatsApp client.
+Type `oi`, then `2`, and follow the prompts. Type `falar com atendente` for the handoff and `/sair` to quit.
 
-[Watch the 32-second demo](docs/demo-pousada.mp4) · [Read the technical case study (PT-BR)](docs/portfolio-case.md)
+## Highlights
 
-## Engineering highlights
-
-- **Declarative flows:** define menus, prompts, validation and transitions in JSON rather than rewriting the routing engine.
-- **Session abstraction:** choose in-memory storage or Redis, with configurable expiration.
-- **Concurrency and abuse controls:** per-contact message queues and rate limiting keep conversation processing ordered and limit flooding.
-- **Business workflows:** structured lead capture and a configurable pause for human handoff.
-- **Operational readiness:** liveness and readiness endpoints, progressive reconnection and structured logs with message bodies hidden by default.
-- **Developer experience:** command registry, reusable validators, local simulator, Docker Compose and automated quality checks.
+- **Two channels, one bot.** A `MessagingProvider` port with adapters for the WhatsApp Cloud API (signed webhook + Graph API) and whatsapp-web.js (QR code + reconnect with backoff).
+- **Conversations as data.** Flows are JSON, validated at load time into a typed discriminated union. A broken flow fails on startup, not in the middle of a chat.
+- **Safe by default.** Per-contact ordered queue, rate limiting, HMAC-checked webhooks, anonymized logs that never include phone numbers or message bodies unless you opt in.
+- **Operable.** `/health` and `/ready` endpoints, graceful shutdown, Redis-backed sessions, a multi-stage Docker image that CI boots and probes.
+- **Tested.** 99 tests over the bot pipeline, both adapters, the flow engine and the HTTP layer.
 
 ## Architecture
 
 ```mermaid
-flowchart TD
-    A[Incoming message] --> B{Registered command?}
-    B -->|Yes| C[Command handler]
-    B -->|No| D[Load conversation session]
-    D --> E{Configured node}
-    E -->|Menu| F[Resolve transition]
-    E -->|Input| G[Validate and store field]
-    E -->|Message| H[Send response]
-    E -->|Lead| I[Persist request]
-    E -->|Handoff| J[Pause automation]
+flowchart LR
+    subgraph Channels
+        Meta[WhatsApp Cloud API<br/>webhook + Graph API]
+        Web[WhatsApp Web<br/>whatsapp-web.js]
+    end
+
+    Meta --> Cloud[CloudApiProvider]
+    Web --> Wweb[WwebjsProvider]
+    Cloud --> Port{{MessagingProvider}}
+    Wweb --> Port
+
+    subgraph Bot[createBot]
+        direction LR
+        Filter[filter] --> Limit[rate limit] --> Queue[per-contact queue] --> Router[router]
+    end
+
+    Port --> Filter
+    Router --> Commands[keyword commands]
+    Router --> Engine[flow engine]
+    Engine --> Flow[(JSON flow)]
+    Engine --> Sessions[(sessions<br/>memory / Redis)]
+    Engine --> Leads[(leads<br/>NDJSON / memory)]
 ```
 
-The router delegates commands and conversation state to a configurable flow engine. Session storage, message queues, lead persistence and health checks are separated from flow definitions.
+`src/index.ts` is a 28-line composition root: it picks the provider from `MESSAGING_PROVIDER`, starts the HTTP server and handles shutdown. Everything else is created by factories and can be replaced in tests.
 
 ```text
 src/
-    index.ts        Composition root: picks the provider, health check, shutdown
+    index.ts        Composition root
     bot.ts          createBot(): filter → rate limit → per-contact queue → router
-    messaging/      MessagingProvider port: whatsapp-web.js and Cloud API adapters
-    domain/         Message, session, lead and store contracts
-    commands/       Keyword-based command handlers
+    messaging/      MessagingProvider port, Cloud API and whatsapp-web.js adapters
+    flows/          Router, flow engine and the typed flow schema
     config/         Flow loading and validation
-    flows/          Router and declarative conversation engine
+    domain/         Message, session, lead and store contracts
     http/           /health, /ready and provider routes such as the webhook
     middlewares/    Structured logging and rate limiting
     utils/          Sessions, queues, leads and input validation
 config/flows/       Default JSON conversation
 examples/pousada/   Guesthouse demonstration
-scripts/            Local simulation
-tests/              Automated tests
-docs/               Technical case study and demo assets
+tests/              Vitest suites and fixtures
+docs/adr/           Architecture decision records
 ```
+
+Design decisions are recorded as ADRs:
+
+- [ADR 0001 — TypeScript and a discriminated union for flows](docs/adr/0001-typescript-and-discriminated-union-for-flows.md)
+- [ADR 0002 — A messaging port with two providers](docs/adr/0002-messaging-port-with-two-providers.md)
 
 ## Quick start
 
-Requires Node.js 26 (active LTS, see [`.nvmrc`](.nvmrc)). The code is TypeScript in `strict` mode: `npm run dev` runs the sources directly with Node's native type stripping, and `npm run build` compiles them to `dist/`.
+Requires Node.js 26 (active LTS, see [`.nvmrc`](.nvmrc)).
 
 ```bash
 git clone https://github.com/ericnacif/template-bot-whatsapp.git
@@ -91,16 +106,39 @@ cp .env.example .env
 npm run simulate
 ```
 
-On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
+On Windows PowerShell, use `Copy-Item .env.example .env`.
 
-To connect the WhatsApp client, run:
+`npm run dev` runs the TypeScript sources directly with Node's native type stripping. `npm run build` compiles them to `dist/` and `npm start` runs the build.
+
+### Run on WhatsApp Web
 
 ```bash
 npm run build
 npm start
 ```
 
-Scan the QR code from WhatsApp's Linked Devices menu. Local authentication is persisted between runs.
+Scan the QR code from WhatsApp's **Linked devices** menu. The session is stored locally between runs.
+
+### Run on the WhatsApp Cloud API
+
+Set `MESSAGING_PROVIDER=cloud` and the credentials below. Messages arrive on a signed webhook and replies go out through the Graph API, with no browser or QR code.
+
+1. Create an app at [developers.facebook.com/apps](https://developers.facebook.com/apps) with the **Connect with customers through WhatsApp** use case.
+2. In **Connect on WhatsApp › API Setup**, click **Generate access token**, note the test number's **Phone number ID** and add your own WhatsApp number as a recipient.
+3. Copy the **App Secret** from **App settings › Basic**.
+4. Start the bot and expose port 3000 through an HTTPS tunnel (`cloudflared tunnel --url http://localhost:3000` or `ngrok http 3000`).
+5. In **Connect on WhatsApp › Configuration**, set the **Callback URL** to `https://<your-tunnel>/webhook` and the **Verify token** to `CLOUD_API_VERIFY_TOKEN`, then subscribe to the **messages** field.
+
+```bash
+MESSAGING_PROVIDER=cloud
+CLOUD_API_ACCESS_TOKEN=...       # from API Setup, or a system user token
+CLOUD_API_PHONE_NUMBER_ID=...
+CLOUD_API_APP_SECRET=...
+CLOUD_API_VERIFY_TOKEN=...       # any string, same as in the dashboard
+CLOUD_API_GRAPH_VERSION=v26.0
+```
+
+The webhook answers Meta's verification challenge only with the right token, rejects requests whose `X-Hub-Signature-256` does not match (403), caps bodies at 1 MB (413), acknowledges before processing and drops redelivered events. Secrets are read only from environment variables.
 
 ### Docker and Redis
 
@@ -108,34 +146,11 @@ Scan the QR code from WhatsApp's Linked Devices menu. Local authentication is pe
 docker compose up --build
 ```
 
-Docker Compose runs the bot and Redis, with persistent volumes for authentication, sessions and leads. The HTTP server exposes `/health` and `/ready` on port 3000 (`HTTP_PORT`).
-
-For local Redis-backed sessions, set `SESSION_DRIVER=redis` and configure `REDIS_URL` in your environment. See [the example environment file](.env.example) and the [full configuration reference (PT-BR)](README.pt-BR.md#3-configure-as-variáveis-de-ambiente).
-
-## WhatsApp Cloud API
-
-Set `MESSAGING_PROVIDER=cloud` to run the same flows on Meta's official API: messages arrive on a signed webhook and replies go out through the Graph API, with no browser or QR code.
-
-1. Create an app at [developers.facebook.com/apps](https://developers.facebook.com/apps) with the **Connect with customers through WhatsApp** use case.
-2. In **Connect on WhatsApp › API Setup**, click **Generate access token**, note the test number's **Phone number ID** and add your own WhatsApp number as a recipient.
-3. Copy the **App Secret** from **App settings › Basic**.
-4. Start the bot with the variables below and expose port 3000 through an HTTPS tunnel (`cloudflared tunnel --url http://localhost:3000` or `ngrok http 3000`).
-5. In **Connect on WhatsApp › Configuration**, set the **Callback URL** to `https://<your-tunnel>/webhook` and the **Verify token** to `CLOUD_API_VERIFY_TOKEN`, then subscribe to the **messages** field.
-
-```bash
-MESSAGING_PROVIDER=cloud
-CLOUD_API_ACCESS_TOKEN=...
-CLOUD_API_PHONE_NUMBER_ID=...
-CLOUD_API_APP_SECRET=...
-CLOUD_API_VERIFY_TOKEN=...
-CLOUD_API_GRAPH_VERSION=v26.0
-```
-
-The webhook rejects requests whose `X-Hub-Signature-256` does not match (403), bodies over 1 MB (413) and redelivered events. Secrets are read only from environment variables. Details in the [Portuguese guide](README.pt-BR.md#️-whatsapp-cloud-api-api-oficial-da-meta).
+Compose runs the bot and Redis with persistent volumes for authentication, sessions and leads. The HTTP server exposes `/health` and `/ready` on port 3000 (`HTTP_PORT`). The full variable reference is in [the example environment file](.env.example) and the [Portuguese guide](README.pt-BR.md#3-configure-as-variáveis-de-ambiente).
 
 ## Customize a conversation
 
-Copy [the default JSON flow](config/flows/default.json) and set `BOT_FLOW_FILE` to the new path.
+Copy [the default JSON flow](config/flows/default.json) and point `BOT_FLOW_FILE` to it.
 
 ```json
 {
@@ -146,48 +161,61 @@ Copy [the default JSON flow](config/flows/default.json) and set `BOT_FLOW_FILE` 
         "menu": {
             "type": "menu",
             "message": "How can I help?",
-            "options": {
-                "1": { "next": "contact" }
-            }
+            "options": { "1": { "next": "name" } }
         },
-        "contact": {
+        "name": {
+            "type": "input",
+            "message": "What is your name?",
+            "field": "name",
+            "validator": "non_empty",
+            "next": "thanks"
+        },
+        "thanks": {
             "type": "message",
-            "message": "Contact us at contact@example.com"
+            "message": "Thanks, {{lead.name}}! We will reply soon."
         }
     }
 }
 ```
 
-Supported node types: `menu`, `input`, `message`, `handoff` and `save_lead`. The flow engine also supports reusable validators and message interpolation.
+Node types: `menu`, `input`, `message`, `handoff` and `save_lead`. Input validators: `non_empty`, `positive_integer`, `date_br` and `date_after:<field>`. Messages can interpolate collected fields such as `{{lead.name}}`. Unknown node types, unknown validators, missing fields and dangling `next` references are rejected when the flow loads.
 
-To add keyword-based commands, see [src/commands](src/commands).
+To add keyword commands, see [src/commands](src/commands).
 
-## Quality and verification
+## Quality
 
-The v1.2.0 case study documents 52 tests across 14 files. CI runs linting, formatting checks, coverage and a production dependency audit, and builds the Docker image.
+Measured on 2026-12-21: **99 tests in 18 files**, coverage of **94.8% lines, 92.4% statements, 83.5% branches and 94.0% functions**. CI fails if coverage drops below 90 / 90 / 80 / 90.
+
+Every pull request runs:
+
+| Job       | Steps                                                                                                                                    |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `quality` | ESLint (`typescript-eslint` strict, type-aware, no `any`), Prettier, `tsc --noEmit`, build, Vitest with coverage, production `npm audit` |
+| `docker`  | Multi-stage image build, then boots the container and probes `/health`                                                                   |
 
 ```bash
-npm run check
+npm run check          # lint, format, typecheck, tests
 npm run test:coverage
 npm run audit
 ```
 
-Coverage thresholds are 75% for statements, functions and lines, and 70% for branches. These are minimum thresholds, not claimed measured coverage.
+## Scope and limitations
 
-## Current scope and limitations
+- whatsapp-web.js automates WhatsApp Web unofficially and may break or be restricted. Prefer the Cloud API for anything beyond prototypes, and never use either for spam.
+- The NDJSON lead store is for demonstrations. Personal data needs consent, access control and retention rules.
+- Redis keeps conversation state across restarts, but WhatsApp Web authentication still lives on a local volume.
+- The Cloud API adapter handles text messages. Media, templates and interactive buttons are not implemented yet.
 
-- WhatsApp Web automation is unofficial and may break or be restricted. Do not use it for spam or in violation of platform terms.
-- The local NDJSON lead store is intended for demonstrations; personal data requires appropriate consent, access controls and retention policies.
-- Redis persists conversation state, but does not solve distributed WhatsApp authentication.
-- AI integrations are documented as examples, not enabled features.
-- Official WhatsApp Cloud API integration, a managed database, an admin dashboard and multi-tenant support are possible future work, not shipped capabilities.
+Next steps, including a published Docker image, Prometheus metrics, PostgreSQL leads and an AI reply step, are in the [improvement plan (PT-BR)](docs/PLANO-DE-MELHORIAS.md).
 
-See [the security policy](SECURITY.md) and [full Portuguese documentation](README.pt-BR.md) for additional configuration and operational details.
+## Contributing
+
+Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the issues labeled [`good first issue`](https://github.com/ericnacif/template-bot-whatsapp/labels/good%20first%20issue). Security reports go through [SECURITY.md](SECURITY.md).
 
 ## License and author
 
 MIT — [LICENSE](LICENSE).
 
-Developed by [Eric Nacif](https://github.com/ericnacif), software developer based in Brasil.
+Built by [Eric Nacif](https://github.com/ericnacif), software developer based in Brazil. Read the [case study](docs/portfolio-case.md) ([PT-BR](docs/portfolio-case.pt-BR.md)).
 
 [Portfolio](https://ericnacif.com.br) · [LinkedIn](https://www.linkedin.com/in/eric-nacif/)

@@ -1,54 +1,63 @@
-# Case de portfólio — atendimento para pousada
+# Case study — customer service for a guesthouse
 
-## Visão geral
+English · [Português (Brasil)](portfolio-case.pt-BR.md)
 
-Este case demonstra como o boilerplate pode atender uma pequena pousada sem transformar regras de negócio em código espalhado. A empresa é fictícia e os preços são meramente ilustrativos.
+## Overview
 
-O visitante consulta acomodações, envia uma solicitação de reserva e pode pedir atendimento humano. O bot valida os dados, registra o lead e pausa a automação durante a transferência.
+This case shows how the boilerplate can serve a small guesthouse without scattering business rules across the code. The business is fictional and prices are illustrative.
 
-## Problema
+A visitor browses rooms, sends a booking request and can ask for a human. The bot validates the data, stores the lead and pauses itself during the handoff.
 
-Pequenos negócios costumam responder repetidamente às mesmas perguntas e perdem solicitações que chegam fora do horário. Uma solução de portfólio precisa mostrar a conversa inteira, persistir o interesse e continuar simples de adaptar.
+## Problem
 
-## Solução entregue
+Small businesses answer the same questions over and over and lose requests that arrive after hours. A portfolio solution has to show the full conversation, keep the customer's intent and stay easy to adapt.
 
-- Fluxos declarativos em JSON, sem alteração do motor para trocar textos ou caminhos.
-- Coleta e validação de nome, entrada, saída e quantidade de hóspedes.
-- Persistência local em NDJSON ou armazenamento em memória para testes.
-- Handoff que pausa respostas automáticas por um período configurável.
-- Sessões em memória ou Redis, fila por contato e rate limiting.
-- Endpoints de saúde, reconexão progressiva, logs privados e encerramento seguro.
-- Docker Compose com bot, Redis e volumes persistentes.
+## What was built
+
+- Declarative JSON flows: texts and paths change without touching the engine.
+- Collection and validation of name, check-in, check-out and number of guests, including "check-out after check-in".
+- Leads stored as local NDJSON, or in memory for tests.
+- Human handoff that pauses automatic replies for a configurable period.
+- Sessions in memory or Redis, an ordered queue per contact and rate limiting.
+- Two channels behind one messaging port: the official WhatsApp Cloud API (HMAC-signed webhook) and WhatsApp Web.
+- Health endpoints, reconnect with backoff, private logs and graceful shutdown.
+- Strict TypeScript, with the flow validated and typed when it loads.
+- Docker Compose with the bot, Redis and persistent volumes.
 
 ```mermaid
 flowchart TD
-    A[Menu da pousada] --> B[Solicitar reserva]
-    B --> C[Validar dados]
-    C --> D[Salvar lead]
-    A --> E[Atendimento humano]
-    E --> F[Pausar automação]
+    A[Guesthouse menu] --> B[Request a booking]
+    B --> C[Validate data]
+    C --> D[Save lead]
+    A --> E[Human handoff]
+    E --> F[Pause automation]
 ```
 
-## Como demonstrar
+## How to demo it
 
-Não é necessário conectar um número para apresentar o fluxo:
+No phone number is needed to present the flow:
 
 ```bash
-npm install
+npm ci
 npm run simulate:pousada
 ```
 
-Digite, em sequência: `oi`, `2`, um nome, uma data de entrada, uma data de saída e o número de hóspedes. Use `falar com atendente` para demonstrar o handoff e `/sair` para encerrar.
+Type, in order: `oi`, `2`, a name, a check-in date, a check-out date and the number of guests. Type `falar com atendente` to show the handoff and `/sair` to quit. The demo conversation is in Portuguese, like the guesthouse's customers.
 
-- [Vídeo de 32 segundos](demo-pousada.mp4)
-- [Captura estática](demo-pousada.png)
-- Arquivo do fluxo: [`examples/pousada/flow.json`](../examples/pousada/flow.json)
+- [32-second video](demo-pousada.mp4)
+- [Screenshot](demo-pousada.png)
+- Flow file: [`examples/pousada/flow.json`](../examples/pousada/flow.json)
 
-## Evidências técnicas
+## Technical evidence
 
-Na versão 1.2.0, a suíte possui 52 testes distribuídos em 14 arquivos. Os limites mínimos da CI são 75% para statements, funções e linhas e 70% para branches. A imagem Docker também é construída na CI.
+In version 2.0.0 (measured on 2026-12-21), the suite has 99 tests in 18 files, with 94.8% line, 92.4% statement, 83.5% branch and 94.0% function coverage. CI fails below 90/90/80/90, runs type-aware linting, typechecking, the build and a dependency audit, and boots the Docker image to probe `/health`.
 
-Para reproduzir a validação:
+Architecture decisions are recorded as [ADRs](adr/README.md):
+
+- [TypeScript and a discriminated union for flows](adr/0001-typescript-and-discriminated-union-for-flows.md)
+- [A messaging port with two providers](adr/0002-messaging-port-with-two-providers.md)
+
+To reproduce:
 
 ```bash
 npm run check
@@ -56,16 +65,16 @@ npm run test:coverage
 npm run audit
 ```
 
-## Decisões e limites
+## Trade-offs and limits
 
-O JSON torna a personalização acessível e testável, mas não substitui um editor visual. O NDJSON deixa a demonstração simples e auditável, mas não é um banco de produção. O `whatsapp-web.js` permite um protótipo rápido, porém não é a integração oficial do WhatsApp.
+JSON makes customization accessible and testable, but it is not a visual editor. NDJSON keeps the demo simple and auditable, but it is not a production database. whatsapp-web.js gives a fast prototype through a QR code; for real operation the same bot runs on the official Cloud API by changing `MESSAGING_PROVIDER`.
 
-Por isso, esta entrega é posicionada como projeto de portfólio e base técnica. Ela não promete SLA, conformidade ou operação comercial crítica.
+This is a portfolio project and a technical foundation. It does not promise an SLA, compliance or business-critical operation.
 
-## Próxima etapa comercial
+## Next commercial step
 
-Uma evolução comercial deve incluir API oficial do WhatsApp Cloud, banco gerenciado, painel administrativo, autenticação e papéis, integração ativa com IA, métricas e alertas, políticas LGPD e isolamento multiempresa.
+A commercial version should add media and templates on the Cloud API, a managed database, an admin panel, authentication and roles, an active AI integration, metrics and alerts, LGPD/GDPR policies and multi-tenant isolation. The next steps are in the [improvement plan (PT-BR)](PLANO-DE-MELHORIAS.md).
 
-## Resumo para portfólio
+## Portfolio summary
 
-> Desenvolvi um boilerplate de atendimento para WhatsApp em Node.js com fluxos configuráveis por JSON, captura de leads, transferência para atendimento humano, sessões Redis, fila por contato, observabilidade básica, Docker e suíte automatizada. Criei um case fictício de pousada e um simulador de terminal para demonstrar a jornada sem depender de um número conectado.
+> I built a TypeScript WhatsApp customer-service bot that runs on Meta's official Cloud API or on WhatsApp Web behind a messaging port. It has JSON flows that are validated and typed at load time, lead capture, human handoff, Redis sessions, a per-contact queue, an HMAC-verified webhook, basic observability, a multi-stage Docker image and 99 automated tests. A fictional guesthouse and a terminal simulator demonstrate the whole journey without a connected phone number.

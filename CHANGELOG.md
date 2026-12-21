@@ -2,6 +2,36 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [2.0.0] - 2026-12-21
+
+Versão major: o projeto virou TypeScript (ES modules), `npm start` passou a rodar o build em `dist/` e algumas variáveis mudaram.
+
+### Adicionado
+
+- Adaptador para a **WhatsApp Cloud API** oficial: webhook com verificação `GET`, assinatura `X-Hub-Signature-256` conferida em tempo constante, limite de 1 MB, descarte de eventos reenviados e respostas pela Graph API (v26.0).
+- Porta `MessagingProvider` e `MESSAGING_PROVIDER=wwebjs|cloud` para escolher o canal.
+- `createBot(provider, deps)`: filtro, rate limit, fila por contato, router e resposta de falha, com dependências criadas por fábricas.
+- Validação completa do fluxo no carregamento: tipos de node, validadores, `field` e `next` de inputs, referências e tipos de cada campo.
+- ADRs em `docs/adr/`, `CONTRIBUTING.md`, templates de issue e de PR, e o case de portfólio em inglês.
+- Job de typecheck e build na CI, e teste do `/health` na imagem Docker.
+
+### Alterado
+
+- Todo o código e os testes em **TypeScript strict**, com `typescript-eslint` type-aware e `any` proibido. O fluxo é uma união discriminada por `type`.
+- Node.js 26 LTS (suporte até abril de 2029) na CI, no `.nvmrc`, no Docker e em `engines`.
+- `Dockerfile` multi-stage: a imagem de runtime leva só `dist/`, os fluxos e as dependências de produção.
+- `npm run dev` e o simulador rodam o TypeScript direto no Node; `npm run build` compila para `dist/` e `npm start` roda o build.
+- `HTTP_PORT` substitui `HEALTH_PORT` (o nome antigo continua aceito). O mesmo servidor serve `/health`, `/ready` e o webhook; o `/ready` informa o provider.
+- O filtro de grupos e status passou para o adaptador do WhatsApp Web.
+- Dependências: redis 6, dotenv 18, ESLint 10, Vitest 5, commitlint 21.
+- Limites de cobertura da CI elevados para 90/80/90/90 (statements, branches, funções, linhas).
+
+### Removido
+
+- `src/flows/iaFlow.js` comentado, as chaves `config.ai` e as variáveis de IA. A IA volta como passo do fluxo (fase 2 do plano).
+- `HEALTH_ENABLED`: o servidor HTTP sempre sobe, porque o webhook depende dele.
+- Textos de conversa duplicados em `messages.ts`.
+
 ## [1.2.0] - 2026-09-15
 
 ### Adicionado

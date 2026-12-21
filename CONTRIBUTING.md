@@ -1,0 +1,47 @@
+# Contributing
+
+Thanks for taking the time to contribute. This guide covers how to set up the project, the conventions it follows and what a pull request needs before review.
+
+Issues and pull requests can be written in English or Portuguese.
+
+## Set up
+
+Requirements: Node.js 26 (see [`.nvmrc`](.nvmrc)) and npm. Docker is optional.
+
+```bash
+git clone https://github.com/ericnacif/template-bot-whatsapp.git
+cd template-bot-whatsapp
+npm ci
+cp .env.example .env
+npm run simulate        # talk to the bot in the terminal
+npm run dev             # run against WhatsApp Web, with auto-reload
+```
+
+## Before opening a pull request
+
+```bash
+npm run check           # lint, format check, typecheck and tests
+npm run test:coverage   # fails below the CI coverage thresholds
+npm run build
+```
+
+CI runs the same steps, plus a production dependency audit and a Docker build that boots the image and probes `/health`.
+
+## Conventions
+
+- **TypeScript strict.** No explicit `any`; prefer `unknown` plus narrowing. Imports use the `.ts` extension. `enum`, `namespace` and constructor parameter properties are not allowed (`erasableSyntaxOnly`).
+- **Tests next to behavior.** Every change in `src/` comes with a test in `tests/`. Use `FakeProvider` (`tests/fakeProvider.ts`) to drive the bot and `makeMessage` (`tests/helpers.ts`) for incoming messages. Tests never call real external APIs.
+- **Privacy.** Never log phone numbers or message bodies. Use `anonymizeUserId` for correlation.
+- **Configuration.** New settings are read in `src/config.ts`, documented in `.env.example` and in the README variables table. Secrets come only from environment variables.
+- **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`). A Husky hook runs commitlint locally.
+- **Architecture decisions** that change how the code is organized get a short ADR in [`docs/adr/`](docs/adr/README.md).
+
+## Common changes
+
+- **A new keyword command:** add a handler in `src/commands/` and register it in `src/commands/index.ts`.
+- **A new flow node type:** add it to the union in `src/flows/types.ts`, validate it in `src/config/flowLoader.ts` and handle it in `src/flows/configurableFlow.ts`. The compiler points to every place that needs a case.
+- **A new channel:** implement `MessagingProvider` (`src/messaging/provider.ts`) and register it in `src/messaging/index.ts`. See [ADR 0002](docs/adr/0002-messaging-port-with-two-providers.md).
+
+## Reporting bugs and security issues
+
+Open a bug report with the steps to reproduce. For vulnerabilities, follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
