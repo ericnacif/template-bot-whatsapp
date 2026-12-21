@@ -11,7 +11,7 @@
 
 # WhatsApp Bot Boilerplate
 
-An open-source Node.js starter for building configurable WhatsApp chatbots, with a declarative conversation engine, per-contact sessions, lead capture and human handoff.
+An open-source TypeScript starter for building configurable WhatsApp chatbots, with a declarative conversation engine, per-contact sessions, lead capture and human handoff.
 
 [![CI](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/ci.yml/badge.svg)](https://github.com/ericnacif/template-bot-whatsapp/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -77,7 +77,7 @@ docs/               Technical case study and demo assets
 
 ## Quick start
 
-Node.js 20 is the version configured in this repository and its CI workflow.
+Requires Node.js 26 (active LTS, see [`.nvmrc`](.nvmrc)). The code is TypeScript in `strict` mode: `npm run dev` runs the sources directly with Node's native type stripping, and `npm run build` compiles them to `dist/`.
 
 ```bash
 git clone https://github.com/ericnacif/template-bot-whatsapp.git
@@ -92,6 +92,7 @@ On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 To connect the WhatsApp client, run:
 
 ```bash
+npm run build
 npm start
 ```
 

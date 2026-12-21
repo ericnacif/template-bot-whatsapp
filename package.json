@@ -1,18 +1,20 @@
 {
     "name": "template-bot-whatsapp",
     "version": "1.2.0",
-    "description": "Boilerplate Node.js para bots de WhatsApp com fluxos, sessões, Redis e testes",
-    "main": "index.js",
+    "description": "WhatsApp bot in TypeScript with declarative JSON flows, lead capture, human handoff, Redis sessions and tests",
+    "main": "dist/src/index.js",
     "scripts": {
-        "start": "node index.js",
-        "dev": "node --watch index.js",
-        "simulate": "node scripts/simulate.js",
-        "simulate:pousada": "node scripts/simulate.js --flow=examples/pousada/flow.json",
+        "build": "tsc -p tsconfig.build.json",
+        "start": "node dist/src/index.js",
+        "dev": "node --watch src/index.ts",
+        "simulate": "node scripts/simulate.ts",
+        "simulate:pousada": "node scripts/simulate.ts --flow=examples/pousada/flow.json",
+        "typecheck": "tsc",
         "test": "vitest run",
         "test:coverage": "vitest run --coverage",
         "test:watch": "vitest",
         "lint": "eslint .",
-        "check": "npm run lint && prettier --check . && npm test",
+        "check": "npm run lint && prettier --check . && npm run typecheck && npm test",
         "audit": "npm audit --omit=dev",
         "format": "prettier --write .",
         "prepare": "husky"
@@ -24,6 +26,7 @@
     "keywords": [
         "whatsapp",
         "whatsapp-bot",
+        "typescript",
         "nodejs",
         "automation",
         "chatbot",
@@ -32,7 +35,7 @@
     ],
     "author": "Eric Nacif",
     "license": "MIT",
-    "type": "commonjs",
+    "type": "module",
     "bugs": {
         "url": "https://github.com/ericnacif/template-bot-whatsapp/issues"
     },
@@ -50,12 +53,16 @@
         "@commitlint/cli": "^21.3.0",
         "@commitlint/config-conventional": "^21.3.0",
         "@eslint/js": "^10.0.1",
+        "@types/node": "^26.6.12",
+        "@types/qrcode-terminal": "^0.12.2",
         "@vitest/coverage-v8": "^5.1.2",
         "eslint": "^10.17.0",
         "eslint-config-prettier": "^10.2.0",
         "globals": "^17.15.0",
         "husky": "^9.1.7",
         "prettier": "^3.10.3",
+        "typescript": "~6.0",
+        "typescript-eslint": "^8.76.0",
         "vitest": "^5.1.2"
     }
 }
