@@ -148,27 +148,6 @@ docker compose up --build
 
 Compose runs the bot and Redis with persistent volumes for authentication, sessions and leads. The HTTP server exposes `/health` and `/ready` on port 3000 (`HTTP_PORT`). The full variable reference is in [the example environment file](.env.example) and the [Portuguese guide](README.pt-BR.md#3-configure-as-variáveis-de-ambiente).
 
-## WhatsApp Cloud API
-
-Set `MESSAGING_PROVIDER=cloud` to run the same flows on Meta's official API: messages arrive on a signed webhook and replies go out through the Graph API, with no browser or QR code.
-
-1. Create an app at [developers.facebook.com/apps](https://developers.facebook.com/apps) with the **Connect with customers through WhatsApp** use case.
-2. In **Connect on WhatsApp › API Setup**, click **Generate access token**, note the test number's **Phone number ID** and add your own WhatsApp number as a recipient.
-3. Copy the **App Secret** from **App settings › Basic**.
-4. Start the bot with the variables below and expose port 3000 through an HTTPS tunnel (`cloudflared tunnel --url http://localhost:3000` or `ngrok http 3000`).
-5. In **Connect on WhatsApp › Configuration**, set the **Callback URL** to `https://<your-tunnel>/webhook` and the **Verify token** to `CLOUD_API_VERIFY_TOKEN`, then subscribe to the **messages** field.
-
-```bash
-MESSAGING_PROVIDER=cloud
-CLOUD_API_ACCESS_TOKEN=...
-CLOUD_API_PHONE_NUMBER_ID=...
-CLOUD_API_APP_SECRET=...
-CLOUD_API_VERIFY_TOKEN=...
-CLOUD_API_GRAPH_VERSION=v26.0
-```
-
-The webhook rejects requests whose `X-Hub-Signature-256` does not match (403), bodies over 1 MB (413) and redelivered events. Secrets are read only from environment variables. Details in the [Portuguese guide](README.pt-BR.md#️-whatsapp-cloud-api-api-oficial-da-meta).
-
 ## Customize a conversation
 
 Copy [the default JSON flow](config/flows/default.json) and point `BOT_FLOW_FILE` to it.
