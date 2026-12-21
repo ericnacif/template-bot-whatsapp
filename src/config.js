@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 function intFromEnv(name, fallback, { min = 1 } = {}) {
     const raw = process.env[name];
