@@ -96,7 +96,7 @@ Regras gerais:
 
 > Concluído em 21/12/2026. O `flowLoader` também passou a exigir `next` em nodes `input`, que antes quebrava a conversa no último passo. 60 testes passando.
 
-### 3. Migração para TypeScript, modo strict — 4,5 h
+### 3. Migração para TypeScript, modo strict — 4,5 h ✅
 
 - Todo o `src/` e todos os testes em `.ts`, com `strict: true` e build com `tsc` para `dist/`.
 - Adotar `typescript-eslint`, com regra que proíbe `any` explícito.
@@ -106,12 +106,21 @@ Regras gerais:
 
 **Pronto quando:**
 
-- [ ] não há arquivos `.js` em `src/` nem em `tests/` (arquivos de configuração podem continuar em `.mjs`);
-- [ ] `npm run typecheck` existe, roda na CI e passa;
-- [ ] o lint falha se aparecer um `any` explícito;
-- [ ] `docker compose up --build` sobe o bot e `/health` responde 200;
-- [ ] `npm run simulate:pousada` continua funcionando;
+- [x] não há arquivos `.js` em `src/` nem em `tests/` (arquivos de configuração podem continuar em `.mjs`);
+- [x] `npm run typecheck` existe, roda na CI e passa;
+- [x] o lint falha se aparecer um `any` explícito;
+- [x] `docker compose up --build` sobe o bot e `/health` responde 200;
+- [x] `npm run simulate:pousada` continua funcionando;
 - [ ] o topic `typescript` foi adicionado ao repositório.
+
+> Concluído em 21/12/2026. Decisões:
+>
+> - ESM com imports `.ts`: `npm run dev` e o simulador rodam o código-fonte direto no Node 26 (type stripping nativo), e o `tsc` reescreve as extensões no build (`rewriteRelativeImportExtensions`).
+> - TypeScript 6.0, porque o `typescript-eslint` ainda não suporta o TypeScript 7.
+> - `typescript-eslint` com `strictTypeChecked`; além de `strict`, o `tsconfig` liga `noUncheckedIndexedAccess`, `erasableSyntaxOnly` e `verbatimModuleSyntax`.
+> - O fluxo JSON é validado e convertido para o tipo `Flow` no carregamento; o motor usa `switch` exaustivo sobre `node.type`.
+> - O job docker da CI sobe a imagem e confere `/health`. Imagem de runtime sem `src/`, testes nem dependências de desenvolvimento.
+> - O topic `typescript` do repositório é adicionado pelo dono no GitHub (About), porque o acesso automatizado não altera as configurações do repositório.
 
 ### 4. Porta de mensageria e `index` testável — 1,5 h
 

@@ -1,11 +1,12 @@
-# 🤖 WhatsApp Bot Boilerplate — Node.js
+# 🤖 WhatsApp Bot Boilerplate — TypeScript
 
 [English](README.md) · Português (Brasil)
 
 > Boilerplate open source para criar bots de WhatsApp com fluxos de atendimento, sessões, Redis e testes.
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Node.js-18+-339933?style=for-the-badge&logo=node.js&logoColor=white" />
+  <img src="https://img.shields.io/badge/Node.js-26_LTS-339933?style=for-the-badge&logo=node.js&logoColor=white" />
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
   <img src="https://img.shields.io/badge/whatsapp--web.js-1.34+-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" />
   <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" />
 </p>
@@ -46,33 +47,37 @@ Para operações comerciais críticas, avalie a API oficial do WhatsApp Business
 template-bot-whatsapp/
 ├── src/
 │   ├── flows/
-│   │   ├── router.js         # Roteador central — toda mensagem passa por aqui
-│   │   ├── mainMenu.js       # Carrega o fluxo configurado
-│   │   └── configurableFlow.js # Motor declarativo de atendimento
+│   │   ├── types.ts          # Esquema do fluxo (união discriminada por type)
+│   │   ├── router.ts         # Roteador central — toda mensagem passa por aqui
+│   │   ├── mainMenu.ts       # Carrega o fluxo configurado
+│   │   └── configurableFlow.ts # Motor declarativo de atendimento
 │   ├── config/
-│   │   └── flowLoader.js     # Leitura e validação dos fluxos JSON
+│   │   └── flowLoader.ts     # Leitura e validação dos fluxos JSON
 │   ├── health/
-│   │   └── server.js         # Endpoints /health e /ready
+│   │   └── server.ts         # Endpoints /health e /ready
 │   ├── commands/
-│   │   ├── index.js          # Registro de comandos (keyword → handler)
-│   │   └── ping.js           # Exemplo de comando por palavra-chave
+│   │   ├── index.ts          # Registro de comandos (keyword → handler)
+│   │   └── ping.ts           # Exemplo de comando por palavra-chave
 │   ├── middlewares/
-│   │   ├── logger.js         # Logger estruturado (JSON) com níveis
-│   │   └── rateLimiter.js    # Rate limiting por usuário
+│   │   ├── logger.ts         # Logger estruturado (JSON) com níveis
+│   │   └── rateLimiter.ts    # Rate limiting por usuário
 │   ├── utils/
-│   │   ├── messages.js       # ⭐ Todos os textos do bot em um só lugar
-│   │   ├── sessionStore.js   # Sessões em memória com TTL
-│   │   ├── redisSessionStore.js # Implementação opcional com Redis
-│   │   ├── keyedQueue.js     # Fila independente por usuário
-│   │   ├── leadStore.js      # Persistência de leads
-│   │   ├── inputValidators.js # Validadores reutilizáveis
-│   │   └── messageFilter.js  # Filtro de origens e mensagens ignoradas
-│   └── config.js             # Configuração lida do .env
+│   │   ├── messages.ts       # ⭐ Todos os textos do bot em um só lugar
+│   │   ├── sessionStore.ts   # Sessões em memória com TTL
+│   │   ├── redisSessionStore.ts # Implementação opcional com Redis
+│   │   ├── keyedQueue.ts     # Fila independente por usuário
+│   │   ├── leadStore.ts      # Persistência de leads
+│   │   ├── inputValidators.ts # Validadores reutilizáveis
+│   │   └── messageFilter.ts  # Filtro de origens e mensagens ignoradas
+│   ├── domain/
+│   │   └── types.ts          # Mensagem, sessão, lead e contratos dos stores
+│   ├── index.ts              # Ponto de entrada — inicializa o cliente
+│   └── config.ts             # Configuração lida do .env
 ├── config/flows/             # Fluxo padrão em JSON
 ├── examples/pousada/         # Caso demonstrativo completo
 ├── docs/                     # Case, GIF, imagem e vídeo de demonstração
 ├── tests/                    # Testes (Vitest)
-├── index.js                  # Ponto de entrada — inicializa o cliente
+├── tsconfig.json             # TypeScript strict
 ├── .env.example              # Variáveis de ambiente de exemplo
 ├── eslint.config.mjs         # Configuração do ESLint
 ├── .prettierrc.json          # Configuração do Prettier
@@ -127,8 +132,8 @@ Edite o `.env` com suas configurações. As variáveis disponíveis:
 ### 4. Inicie o bot
 
 ```bash
-npm start       # inicia o bot
-npm run dev     # com auto-reload (node --watch)
+npm run build && npm start   # compila e inicia o bot
+npm run dev                  # roda o TypeScript direto, com auto-reload
 ```
 
 ### 5. Escaneie o QR Code
@@ -202,27 +207,26 @@ Tipos disponíveis: `menu`, `input`, `message`, `handoff` e `save_lead`. Inputs 
 
 ### Adicionar um novo comando por palavra-chave
 
-1. Crie um arquivo em `src/commands/meuComando.js`:
+1. Crie um arquivo em `src/commands/meuComando.ts`:
 
-```js
-async function meuComando(message) {
-    return message.reply('Resposta do meu comando!');
-}
-module.exports = { meuComando };
+```ts
+import type { Command } from './index.ts';
+
+export const meuComando: Command = (message) => message.reply('Resposta do meu comando!');
 ```
 
-2. Registre no `src/commands/index.js`:
+2. Registre no `src/commands/index.ts`:
 
-```js
-const { meuComando } = require('./meuComando');
+```ts
+import { meuComando } from './meuComando.ts';
 
-const commands = {
+export const commands: Readonly<Record<string, Command>> = {
     ping: pingCommand,
     'minha-palavra': meuComando,
 };
 ```
 
-O roteador resolve o comando automaticamente — você não precisa tocar no `router.js`.
+O roteador resolve o comando automaticamente — você não precisa tocar no `router.ts`.
 
 ## 🙋 Atendimento humano e leads
 
@@ -278,15 +282,17 @@ O Compose inicia o bot e o Redis, preserva autenticação, leads e sessões em v
 
 | Comando                    | O que faz                                      |
 | -------------------------- | ---------------------------------------------- |
-| `npm start`                | Inicia o bot                                   |
-| `npm run dev`              | Inicia com auto-reload (`node --watch`)        |
+| `npm run build`            | Compila o TypeScript para `dist/`              |
+| `npm start`                | Inicia o bot compilado (`dist/`)               |
+| `npm run dev`              | Roda o TypeScript direto, com auto-reload      |
+| `npm run typecheck`        | Verifica os tipos (`tsc`, modo strict)         |
 | `npm run simulate`         | Testa o fluxo padrão sem WhatsApp              |
 | `npm run simulate:pousada` | Executa o case completo da pousada             |
 | `npm test`                 | Roda os testes (Vitest)                        |
 | `npm run test:coverage`    | Roda testes e verifica os limites de cobertura |
 | `npm run test:watch`       | Testes em modo watch                           |
 | `npm run lint`             | Verifica o código com ESLint                   |
-| `npm run check`            | Executa lint, formatação e testes              |
+| `npm run check`            | Executa lint, formatação, tipos e testes       |
 | `npm run audit`            | Audita dependências de produção                |
 | `npm run format`           | Formata o código com Prettier                  |
 

@@ -1,4 +1,21 @@
-FROM node:26-trixie-slim
+# syntax=docker/dockerfile:1
+
+# ── Build: compila o TypeScript para dist/ ──────────────────────────────
+FROM node:26-trixie-slim AS build
+
+WORKDIR /app
+
+COPY package*.json ./
+# O lifecycle "prepare" é usado apenas pelo Husky em desenvolvimento.
+RUN npm ci --ignore-scripts
+
+COPY tsconfig.json tsconfig.build.json ./
+COPY src ./src
+COPY scripts ./scripts
+RUN npm run build
+
+# ── Runtime: só dist/, fluxos JSON e dependências de produção ───────────
+FROM node:26-trixie-slim AS runtime
 
 # Chromium usado pelo whatsapp-web.js (Puppeteer). O pacote do Debian já traz
 # as bibliotecas de sistema de que o navegador depende.
@@ -17,13 +34,14 @@ ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
 WORKDIR /app
 
 COPY package*.json ./
-# O lifecycle "prepare" é usado apenas pelo Husky em desenvolvimento.
-RUN npm ci --omit=dev --ignore-scripts
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
-COPY . .
+COPY --from=build /app/dist ./dist
+COPY config ./config
+COPY examples ./examples
 
 RUN mkdir -p /app/.wwebjs_auth /app/data \
-    && chown -R node:node /app
+    && chown -R node:node /app/.wwebjs_auth /app/data
 USER node
 
 EXPOSE 3000
@@ -31,4 +49,4 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD node -e "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-CMD ["node", "index.js"]
+CMD ["node", "dist/src/index.js"]
