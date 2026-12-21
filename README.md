@@ -19,6 +19,13 @@ A TypeScript WhatsApp chatbot with a declarative conversation engine, per-contac
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-26%20LTS-339933?logo=node.js&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Image](https://img.shields.io/badge/ghcr.io-template--bot--whatsapp-2496ED?logo=docker&logoColor=white)](https://github.com/ericnacif/template-bot-whatsapp/pkgs/container/template-bot-whatsapp)
+
+**Try it in one command**, with no clone, WhatsApp account or API keys:
+
+```bash
+docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pousada
+```
 
 ## Demo
 
@@ -26,14 +33,14 @@ A TypeScript WhatsApp chatbot with a declarative conversation engine, per-contac
 
 The fictional Pousada Serra Verde shows a complete customer journey: browse rooms, request a booking, validate dates, save the lead and hand the chat over to a human.
 
-Try it in your terminal, with no WhatsApp account or API keys:
+Type `oi`, then `2`, and follow the prompts. Type `falar com atendente` for the handoff and `/sair` to quit. The same demo runs from source:
 
 ```bash
 npm ci
 npm run simulate:pousada
 ```
 
-Type `oi`, then `2`, and follow the prompts. Type `falar com atendente` for the handoff and `/sair` to quit.
+The image is multi-arch (`linux/amd64` and `linux/arm64`), published to GitHub Container Registry on every release with a signed build provenance attestation and an SBOM. Tags follow the release: `2.1.0`, `2.1`, `2` and `latest`.
 
 ## Highlights
 
@@ -191,7 +198,7 @@ Every pull request runs:
 | Job       | Steps                                                                                                                                    |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `quality` | ESLint (`typescript-eslint` strict, type-aware, no `any`), Prettier, `tsc --noEmit`, build, Vitest with coverage, production `npm audit` |
-| `docker`  | Multi-stage image build, then boots the container and probes `/health`                                                                   |
+| `docker`  | Multi-stage image build, then boots the container, probes `/health` and runs the simulator inside it                                     |
 
 ```bash
 npm run check          # lint, format, typecheck, tests
@@ -206,7 +213,7 @@ npm run audit
 - Redis keeps conversation state across restarts, but WhatsApp Web authentication still lives on a local volume.
 - The Cloud API adapter handles text messages. Media, templates and interactive buttons are not implemented yet.
 
-Next steps, including a published Docker image, Prometheus metrics, PostgreSQL leads and an AI reply step, are in the [improvement plan (PT-BR)](docs/PLANO-DE-MELHORIAS.md).
+Next steps, including Prometheus metrics, PostgreSQL leads and an AI reply step, are in the [improvement plan (PT-BR)](docs/PLANO-DE-MELHORIAS.md).
 
 ## Contributing
 

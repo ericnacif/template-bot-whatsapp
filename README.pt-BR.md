@@ -12,6 +12,12 @@
   <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" />
 </p>
 
+**Teste em 1 comando**, sem clonar o repositório, sem WhatsApp e sem chaves de API:
+
+```bash
+docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pousada
+```
+
 ![Demonstração do fluxo de pousada](docs/demo-pousada.gif)
 
 ---
@@ -38,7 +44,7 @@
 
 ## 📌 Status do projeto
 
-Versão 2.0.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA ainda não vem ativa.
+Versão 2.1.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial baseada no WhatsApp Web, indicada só para testes e protótipos. A IA ainda não vem ativa.
 
 As decisões de arquitetura estão registradas em [ADRs](docs/adr/README.md): [TypeScript e união discriminada para o fluxo](docs/adr/0001-typescript-and-discriminated-union-for-flows.md) e [porta de mensageria com dois providers](docs/adr/0002-messaging-port-with-two-providers.md).
 
@@ -163,6 +169,12 @@ npm run simulate:pousada
 ```
 
 O segundo comando executa o caso fictício da **Pousada Serra Verde**, com captura de reserva e atendimento humano. Os dois usam o mesmo motor da aplicação real. Use `/sair` para encerrar.
+
+Sem Node instalado, a imagem publicada roda a mesma demo:
+
+```bash
+docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp npm run simulate:pousada
+```
 
 - [Assistir ao vídeo de 32 segundos](docs/demo-pousada.mp4)
 - [Ler o case completo](docs/portfolio-case.pt-BR.md)
@@ -320,6 +332,14 @@ docker compose up --build
 
 O Compose inicia o bot e o Redis, preserva autenticação, leads e sessões em volumes e publica os endpoints de saúde na porta `3000`. Na primeira execução, escaneie o QR Code exibido no terminal.
 
+### Imagem publicada
+
+A cada release, o workflow [`release.yml`](.github/workflows/release.yml) publica a imagem no GitHub Container Registry para `linux/amd64` e `linux/arm64`, com atestado de proveniência do build e SBOM. As tags seguem a versão: `2.1.0`, `2.1`, `2` e `latest`.
+
+```bash
+docker pull ghcr.io/ericnacif/template-bot-whatsapp:latest
+```
+
 ---
 
 ## 🧪 Scripts
@@ -346,7 +366,7 @@ O Compose inicia o bot e o Redis, preserva autenticação, leads e sessões em v
 
 Medição de 21/12/2026: **99 testes em 18 arquivos**, com cobertura de **94,8% das linhas**, 92,4% dos statements, 83,5% dos branches e 94,0% das funções. A CI falha se a cobertura cair abaixo de 90 / 90 / 80 / 90.
 
-Cada PR roda dois jobs: `quality` (ESLint type-aware sem `any`, Prettier, `tsc`, build, testes com cobertura e auditoria de produção) e `docker` (build multi-stage e teste do `/health` no container).
+Cada PR roda dois jobs: `quality` (ESLint type-aware sem `any`, Prettier, `tsc`, build, testes com cobertura e auditoria de produção) e `docker` (build multi-stage, teste do `/health` e do simulador dentro do container).
 
 ---
 
@@ -379,8 +399,9 @@ A Cloud API não precisa de SDK: o adaptador usa o `fetch` nativo do Node.
 
 O roteiro está no [plano de melhorias](docs/PLANO-DE-MELHORIAS.md).
 
-- **v2.0.0 (atual):** TypeScript strict, porta de mensageria, adaptador da WhatsApp Cloud API, Node 26 LTS, ADRs e cobertura acima de 90%.
-- **Fase 2:** imagem Docker publicada com demo em 1 comando, métricas Prometheus, leads no PostgreSQL, passo de IA no fluxo e painel web com API de leitura.
+- **v2.0.0:** TypeScript strict, porta de mensageria, adaptador da WhatsApp Cloud API, Node 26 LTS, ADRs e cobertura acima de 90%.
+- **v2.1.0 (atual):** imagem Docker publicada no GHCR e demo em 1 comando.
+- **Próximos:** métricas Prometheus, leads no PostgreSQL, passo de IA no fluxo e painel web com API de leitura.
 
 ---
 
