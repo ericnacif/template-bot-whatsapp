@@ -12,6 +12,11 @@ interface BaseNode {
 
 export interface MenuOption {
     next: string;
+    /**
+     * Short title (up to 24 characters) for a tappable button or list row. When every option
+     * of a menu has one, channels that support it (Cloud API) show the menu as buttons.
+     */
+    label?: string;
 }
 
 export interface MenuNode extends BaseNode {
@@ -83,7 +88,11 @@ export interface Flow {
     name?: string;
     initialStep: string;
     triggerWords?: string[];
-    messages?: { noContext?: string };
+    messages?: {
+        noContext?: string;
+        /** Reply to images, audio and other messages the bot cannot read. */
+        unsupported?: string;
+    };
     handoff?: FlowHandoff;
     nodes: Record<string, FlowNode>;
 }

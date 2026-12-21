@@ -1,11 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Flow, FlowNode, NodeType } from '../flows/types.ts';
+import type { Flow, FlowNode, MenuOption, NodeType } from '../flows/types.ts';
 import { NODE_TYPES } from '../flows/types.ts';
 import { errorMessage } from '../utils/errors.ts';
 import { isKnownValidator, validators } from '../utils/inputValidators.ts';
 
 type JsonObject = Record<string, unknown>;
+
+/** Longest list row title the Cloud API accepts; buttons take up to 20. */
+const MAX_LABEL_LENGTH = 24;
 
 function isObject(value: unknown): value is JsonObject {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -63,13 +66,22 @@ function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode
             if (!isObject(raw.options) || Object.keys(raw.options).length === 0) {
                 throw new Error(`${owner} é um menu e precisa de options.`);
             }
-            const options: Record<string, { next: string }> = {};
+            const options: Record<string, MenuOption> = {};
             for (const [key, option] of Object.entries(raw.options)) {
                 const next = isObject(option) ? option.next : undefined;
                 if (!isNonEmptyString(next) || !nodeIds.has(next)) {
                     throw new Error(`Uma opção de "${nodeId}" aponta para um node inexistente.`);
                 }
-                options[key] = { next };
+                const label = isObject(option) ? option.label : undefined;
+                if (
+                    label !== undefined &&
+                    (!isNonEmptyString(label) || label.length > MAX_LABEL_LENGTH)
+                ) {
+                    throw new Error(
+                        `${owner}: the label of option "${key}" must be text of 1 to ${String(MAX_LABEL_LENGTH)} characters.`,
+                    );
+                }
+                options[key] = label === undefined ? { next } : { next, label };
             }
             return {
                 type: 'menu',
@@ -171,6 +183,11 @@ export function validateFlow(raw: unknown): Flow {
         if (!isObject(raw.messages)) throw new Error('O fluxo: "messages" deve ser um objeto.');
         messages = {
             noContext: optionalString('O fluxo', 'messages.noContext', raw.messages.noContext),
+            unsupported: optionalString(
+                'O fluxo',
+                'messages.unsupported',
+                raw.messages.unsupported,
+            ),
         };
     }
 

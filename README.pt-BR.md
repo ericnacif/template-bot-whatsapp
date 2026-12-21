@@ -214,6 +214,8 @@ flowchart TD
 
 Os fluxos começam com `"$schema": "../../schemas/flow.schema.json"`. Com isso, editores como o VS Code completam os campos, mostram a documentação de cada um e apontam erros enquanto você escreve. O [schema](schemas/flow.schema.json) é conferido por um teste contra o carregador do fluxo.
 
+Quando todas as opções de um menu têm `label` (até 24 caracteres), a Cloud API mostra o menu como botões (até 3 opções de 20 caracteres) ou como lista (até 10). O toque envia a chave da opção, então digitar `1` continua funcionando, e canais sem botões recebem o texto. Para mudar a resposta a imagens, áudios e outras mídias, use `messages.unsupported`.
+
 ---
 
 ## 🛠️ Como personalizar
@@ -466,7 +468,7 @@ A Cloud API não precisa de SDK: o adaptador usa o `fetch` nativo do Node.
 ## ⚠️ Limitações e segurança
 
 - O canal `wwebjs` usa automação não oficial do WhatsApp Web e pode ser afetado por mudanças na plataforma. Para operação real, use o canal `cloud`.
-- O canal `cloud` trata mensagens de texto. Mídia, templates e botões interativos ainda não foram implementados.
+- No canal `cloud` o bot lê textos e toques em botões e listas, e responde mídia, localização e contatos com um aviso de que só entende texto. Ele não envia mídia. Como só responde dentro da janela de 24 horas aberta pelo contato, não precisa de templates de mensagem; mensagens ativas (lembretes, campanhas) estão fora do escopo.
 - Não utilize o projeto para spam ou ações contrárias aos [Termos de Serviço do WhatsApp](https://www.whatsapp.com/legal/terms-of-service).
 - O corpo das mensagens não é registrado por padrão. Ative `LOG_MESSAGE_BODY` somente com uma finalidade e política de retenção definidas.
 - Em múltiplas instâncias, use Redis para o estado da conversa. A autenticação `LocalAuth` continua dependente de armazenamento persistente e requer uma estratégia operacional própria.

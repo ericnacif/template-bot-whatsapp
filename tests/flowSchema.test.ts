@@ -43,6 +43,16 @@ describe('flow JSON Schema', () => {
             { ...base, nodes: { a: { type: 'handoff', message: 'm', durationMinutes: 0 } } },
             { ...base, nodes: { a: { type: 'unknown', message: 'm' } } },
             { ...base, nodes: { a: { type: 'message' } } },
+            {
+                ...base,
+                nodes: {
+                    a: {
+                        type: 'menu',
+                        message: 'm',
+                        options: { '1': { next: 'a', label: 'x'.repeat(25) } },
+                    },
+                },
+            },
         ];
 
         for (const flow of invalid) {

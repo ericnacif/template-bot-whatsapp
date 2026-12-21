@@ -17,19 +17,19 @@
             "type": "menu",
             "message": "🌿 *Pousada Serra Verde*\n\nOlá! Como podemos ajudar?\n\n*1* - Conhecer acomodações\n*2* - Solicitar uma reserva\n*3* - Localização e horários\n*4* - Falar com um atendente\n\n_Digite o número da opção._",
             "options": {
-                "1": { "next": "rooms_menu" },
-                "2": { "next": "booking_name" },
-                "3": { "next": "location" },
-                "4": { "next": "human_handoff" }
+                "1": { "next": "rooms_menu", "label": "Acomodações" },
+                "2": { "next": "booking_name", "label": "Fazer uma reserva" },
+                "3": { "next": "location", "label": "Localização e horários" },
+                "4": { "next": "human_handoff", "label": "Falar com atendente" }
             }
         },
         "rooms_menu": {
             "type": "menu",
             "message": "🛏️ *Nossas acomodações*\n\n*1* - Chalé Casal\n*2* - Suíte Família\n*0* - Voltar ao menu\n\n_Valores e disponibilidade são demonstrativos._",
             "options": {
-                "1": { "next": "room_couple" },
-                "2": { "next": "room_family" },
-                "0": { "next": "main_menu" }
+                "1": { "next": "room_couple", "label": "Chalé Casal" },
+                "2": { "next": "room_family", "label": "Suíte Família" },
+                "0": { "next": "main_menu", "label": "Voltar ao menu" }
             }
         },
         "room_couple": {

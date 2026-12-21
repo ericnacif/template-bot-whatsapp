@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type http from 'node:http';
 import type { Config } from '../config.ts';
-import type { IncomingMessage } from '../domain/types.ts';
+import type { IncomingMessage, MenuChoice } from '../domain/types.ts';
 import type { HttpRoute } from '../http/server.ts';
 import { PayloadTooLargeError, readBody, sendJson, sendText } from '../http/server.ts';
 import { anonymizeUserId, logDebug, logError, logWarn } from '../middlewares/logger.ts';
@@ -80,12 +80,55 @@ const defaultSleep = (ms: number) =>
         setTimeout(resolve, ms);
     });
 
-/** Mensagem de texto como chega no webhook (`entry[].changes[].value.messages[]`). */
-interface CloudTextMessage {
+/** A webhook message reduced to what the bot needs (`entry[].changes[].value.messages[]`). */
+export interface CloudInboundMessage {
     from: string;
     id: string;
-    type: 'text';
-    text: { body: string };
+    /** What the contact typed, or the id of the button or list row they tapped. */
+    body: string;
+    /** Original `type` of a message the bot cannot read, such as `image` or `audio`. */
+    unsupportedType?: string;
+}
+
+/** Limits from the Cloud API reference for interactive messages. */
+const INTERACTIVE_LIMITS = {
+    bodyLength: 1024,
+    buttons: 3,
+    buttonTitleLength: 20,
+    listRows: 10,
+    rowTitleLength: 24,
+} as const;
+const LIST_BUTTON_TEXT = 'Ver opções';
+
+/**
+ * Picks how to show a menu: up to 3 short options as reply buttons, up to 10 as a list, and
+ * plain text past the limits (the menu text always lists the options as well).
+ */
+export function interactiveMenuPayload(
+    body: string,
+    choices: readonly MenuChoice[],
+): Record<string, unknown> | undefined {
+    const limits = INTERACTIVE_LIMITS;
+    if (body.length > limits.bodyLength || choices.length === 0) return undefined;
+    const fits = (max: number) => choices.every(({ title }) => title.length <= max);
+
+    if (choices.length <= limits.buttons && fits(limits.buttonTitleLength)) {
+        return {
+            type: 'button',
+            body: { text: body },
+            action: {
+                buttons: choices.map(({ id, title }) => ({ type: 'reply', reply: { id, title } })),
+            },
+        };
+    }
+    if (choices.length <= limits.listRows && fits(limits.rowTitleLength)) {
+        return {
+            type: 'list',
+            body: { text: body },
+            action: { button: LIST_BUTTON_TEXT, sections: [{ rows: choices }] },
+        };
+    }
+    return undefined;
 }
 
 /** Lê e confere as credenciais da Cloud API, com um erro claro para cada uma que faltar. */
@@ -132,22 +175,44 @@ function asArray(value: unknown): unknown[] {
     return Array.isArray(value) ? value : [];
 }
 
-function isTextMessage(value: unknown): value is CloudTextMessage {
-    return (
-        isRecord(value) &&
-        value.type === 'text' &&
-        typeof value.from === 'string' &&
-        typeof value.id === 'string' &&
-        isRecord(value.text) &&
-        typeof value.text.body === 'string'
-    );
+function stringField(value: unknown, key: string): string | undefined {
+    return isRecord(value) && typeof value[key] === 'string' ? value[key] : undefined;
+}
+
+/** Reads the body of a text, a reply button / list row tap or a template quick reply. */
+function readMessage(value: unknown): CloudInboundMessage | undefined {
+    if (!isRecord(value)) return undefined;
+    const from = stringField(value, 'from');
+    const id = stringField(value, 'id');
+    const type = stringField(value, 'type');
+    if (from === undefined || id === undefined || type === undefined) return undefined;
+
+    let body: string | undefined;
+    if (type === 'text') {
+        body = stringField(value.text, 'body');
+    } else if (type === 'interactive' && isRecord(value.interactive)) {
+        const { interactive } = value;
+        const reply =
+            interactive.type === 'button_reply' ? interactive.button_reply : interactive.list_reply;
+        body = stringField(reply, 'id');
+    } else if (type === 'button') {
+        body = stringField(value.button, 'payload') ?? stringField(value.button, 'text');
+    } else if (type === 'reaction' || type === 'unsupported' || type === 'system') {
+        // Reactions, edits Meta cannot deliver and system notices need no answer.
+        return undefined;
+    } else {
+        return { from, id, body: '', unsupportedType: type };
+    }
+    return body === undefined ? undefined : { from, id, body };
 }
 
 /**
- * Extrai as mensagens de texto de um payload de webhook da Cloud API.
- * Status de entrega, reações e mídia são ignorados.
+ * Reads the messages of a Cloud API webhook payload: texts, taps on reply buttons and list
+ * rows (as their id, so a button `1` works like typing `1`) and template quick replies.
+ * Media, locations and contacts come back flagged with `unsupportedType`. Delivery statuses
+ * and reactions are ignored.
  */
-export function extractTextMessages(payload: unknown): CloudTextMessage[] {
+export function extractMessages(payload: unknown): CloudInboundMessage[] {
     if (!isRecord(payload) || payload.object !== 'whatsapp_business_account') return [];
     return asArray(payload.entry)
         .flatMap((entry) => (isRecord(entry) ? asArray(entry.changes) : []))
@@ -155,7 +220,8 @@ export function extractTextMessages(payload: unknown): CloudTextMessage[] {
         .flatMap((change) =>
             isRecord(change) && isRecord(change.value) ? asArray(change.value.messages) : [],
         )
-        .filter(isTextMessage);
+        .map(readMessage)
+        .filter((message) => message !== undefined);
 }
 
 /**
@@ -228,6 +294,22 @@ export class CloudApiProvider implements MessagingProvider {
             to,
             type: 'text',
             text: { preview_url: false, body },
+        });
+    }
+
+    /** Sends a menu as reply buttons or a list when it fits, as text otherwise. */
+    async sendMenu(to: string, body: string, choices: readonly MenuChoice[]): Promise<void> {
+        const interactive = interactiveMenuPayload(body, choices);
+        if (!interactive) {
+            await this.sendText(to, body);
+            return;
+        }
+        await this.postMessage({
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to,
+            type: 'interactive',
+            interactive,
         });
     }
 
@@ -332,12 +414,12 @@ export class CloudApiProvider implements MessagingProvider {
         // Meta resends events that are not acknowledged quickly, so processing continues
         // after the 200.
         sendJson(response, 200, { status: 'received' });
-        for (const message of extractTextMessages(payload)) {
+        for (const message of extractMessages(payload)) {
             void this.dispatch(message);
         }
     }
 
-    private async dispatch(cloudMessage: CloudTextMessage): Promise<void> {
+    private async dispatch(cloudMessage: CloudInboundMessage): Promise<void> {
         if (!this.running || !this.handler) return;
         // Claimed before processing: a message whose processing fails is not retried, which
         // avoids replying twice when the failure happened after the reply went out.
@@ -347,10 +429,13 @@ export class CloudApiProvider implements MessagingProvider {
         }
         const handler = this.handler;
 
+        const { from, body, unsupportedType } = cloudMessage;
         const message: IncomingMessage = {
-            from: cloudMessage.from,
-            body: cloudMessage.text.body,
-            reply: (text) => this.sendText(cloudMessage.from, text),
+            from,
+            body,
+            ...(unsupportedType === undefined ? {} : { unsupportedType }),
+            reply: (text) => this.sendText(from, text),
+            replyMenu: (text, choices) => this.sendMenu(from, text, choices),
         };
 
         await handler(message).catch((error: unknown) => {

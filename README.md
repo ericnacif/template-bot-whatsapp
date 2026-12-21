@@ -239,7 +239,7 @@ Copy [the default JSON flow](config/flows/default.json) and point `BOT_FLOW_FILE
 }
 ```
 
-Node types: `menu`, `input`, `message`, `handoff`, `save_lead` and `ai_reply`. Input validators: `non_empty`, `positive_integer`, `date_br` and `date_after:<field>`. Messages can interpolate collected fields such as `{{lead.name}}`. Unknown node types, unknown validators, missing fields and dangling `next` references are rejected when the flow loads.
+Node types: `menu`, `input`, `message`, `handoff`, `save_lead` and `ai_reply`. Give every option of a menu a `label` (up to 24 characters) and the Cloud API shows it as reply buttons (up to 3 options of 20 characters) or a list (up to 10); a tap sends the option key, so typing `1` keeps working, and channels without buttons get the text. `messages.unsupported` overrides the reply to images, audio and other media. Input validators: `non_empty`, `positive_integer`, `date_br` and `date_after:<field>`. Messages can interpolate collected fields such as `{{lead.name}}`. Unknown node types, unknown validators, missing fields and dangling `next` references are rejected when the flow loads.
 
 The [`$schema`](schemas/flow.schema.json) line gives editors such as VS Code autocompletion, inline docs and validation while you write the flow. A test keeps the schema in step with the loader.
 
@@ -288,7 +288,7 @@ npm run audit
 - whatsapp-web.js automates WhatsApp Web unofficially and may break or be restricted. Prefer the Cloud API for anything beyond prototypes, and never use either for spam.
 - Leads are personal data. Whatever the driver, they need consent, access control and retention rules; the NDJSON store is for demonstrations only.
 - Redis keeps conversation state, webhook deduplication and the rate limit shared across restarts and instances, but WhatsApp Web authentication still lives on a local volume, so the `wwebjs` channel runs as a single instance.
-- The Cloud API adapter handles text messages. Media, templates and interactive buttons are not implemented yet.
+- On the Cloud API the bot reads texts, button and list taps, and answers media, locations and contacts with a text-only notice; it does not send media. It only replies inside the 24-hour customer service window opened by the contact, so it needs no message templates; proactive messages (reminders, campaigns) are out of scope.
 
 The roadmap and the reasoning behind each step are in the [improvement plan (PT-BR)](docs/PLANO-DE-MELHORIAS.md).
 

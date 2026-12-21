@@ -9,6 +9,8 @@ Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 - Graph API replies retry 429, 5xx, timeouts and network errors with exponential backoff and jitter, honour `Retry-After`, and time out after 10 seconds per attempt.
 - With `SESSION_DRIVER=redis`, Cloud API webhook deduplication lives in Redis (`SET NX EX`), so restarts and parallel instances do not answer the same message twice. Sessions and deduplication share one Redis client.
 - With `SESSION_DRIVER=redis`, the per-contact rate limit is a sliding window in a Redis sorted set, shared by every instance.
+- Cloud API menus as reply buttons (up to 3 options) or lists (up to 10) when every option has a `label`; taps on buttons, list rows and template quick replies arrive as the option key (closes #31).
+- Images, audio, locations and other messages the bot cannot read get a text-only notice (`messages.unsupported` in the flow) instead of silence, and the conversation stays where it was.
 - `METRICS_TOKEN` (optional, 24+ characters) makes `/metrics` require a bearer token.
 - JSON Schema for flows (`schemas/flow.schema.json`), referenced by every bundled flow through `$schema`, for autocompletion and validation in the editor. A test keeps it in step with the loader.
 

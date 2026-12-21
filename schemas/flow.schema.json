@@ -32,6 +32,10 @@
                 "noContext": {
                     "type": "string",
                     "description": "Reply when a message matches no node."
+                },
+                "unsupported": {
+                    "type": "string",
+                    "description": "Reply to images, audio and other messages the bot cannot read."
                 }
             }
         },
@@ -82,7 +86,15 @@
                                 "additionalProperties": {
                                     "type": "object",
                                     "required": ["next"],
-                                    "properties": { "next": { "$ref": "#/$defs/nodeId" } }
+                                    "properties": {
+                                        "next": { "$ref": "#/$defs/nodeId" },
+                                        "label": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 24,
+                                            "description": "Title of the tappable button or list row. When every option has one, the Cloud API shows the menu as buttons (up to 3 options of 20 characters) or a list (up to 10)."
+                                        }
+                                    }
                                 }
                             },
                             "invalidMessage": { "type": "string" }

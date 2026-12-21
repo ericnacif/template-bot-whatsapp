@@ -14,8 +14,8 @@
             "type": "menu",
             "message": "🌿 *Pousada Serra Verde*\n\n*1* - Tirar uma dúvida\n*2* - Falar com um atendente\n\n_Digite o número da opção._",
             "options": {
-                "1": { "next": "faq" },
-                "2": { "next": "human_handoff" }
+                "1": { "next": "faq", "label": "Tirar uma dúvida" },
+                "2": { "next": "human_handoff", "label": "Falar com atendente" }
             }
         },
         "faq": {

@@ -135,4 +135,30 @@ describe('validateFlow', () => {
             }),
         ).toThrow(/keywords/);
     });
+
+    it('accepts menu labels of up to 24 characters and rejects longer or empty ones', () => {
+        const flowWith = (label: unknown) => ({
+            id: 'f',
+            initialStep: 'menu',
+            nodes: {
+                menu: { type: 'menu', message: 'm', options: { '1': { next: 'menu', label } } },
+            },
+        });
+
+        const menu = validateFlow(flowWith('x'.repeat(24))).nodes.menu;
+        expect(menu?.type === 'menu' && menu.options['1']?.label).toBe('x'.repeat(24));
+        expect(() => validateFlow(flowWith('x'.repeat(25)))).toThrow('label of option "1"');
+        expect(() => validateFlow(flowWith(''))).toThrow('label of option "1"');
+        expect(() => validateFlow(flowWith(3))).toThrow('label of option "1"');
+    });
+
+    it('reads messages.unsupported', () => {
+        const flow = validateFlow({
+            id: 'f',
+            initialStep: 'a',
+            messages: { unsupported: 'Só texto.' },
+            nodes: { a: { type: 'message', message: 'm' } },
+        });
+        expect(flow.messages?.unsupported).toBe('Só texto.');
+    });
 });

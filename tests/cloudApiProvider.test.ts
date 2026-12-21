@@ -11,7 +11,8 @@ import type { CloudApiCredentials } from '../src/messaging/cloudApiProvider.ts';
 import {
     CloudApiProvider,
     cloudCredentialsFromConfig,
-    extractTextMessages,
+    extractMessages,
+    interactiveMenuPayload,
     isValidSignature,
     retryAfterMs,
 } from '../src/messaging/cloudApiProvider.ts';
@@ -121,6 +122,67 @@ describe('CloudApiProvider', () => {
         });
     });
 
+    function textPayload(id: string, body: string): string {
+        const copy = JSON.parse(fixture) as {
+            entry: {
+                changes: { value: { messages: { id: string; text: { body: string } }[] } }[];
+            }[];
+        };
+        const message = copy.entry[0]?.changes[0]?.value.messages[0];
+        if (message) {
+            message.id = id;
+            message.text.body = body;
+        }
+        return JSON.stringify(copy);
+    }
+
+    function graphBody(call: number): Record<string, unknown> {
+        return JSON.parse(fetchMock.mock.calls[call]?.[1]?.body as string) as Record<
+            string,
+            unknown
+        >;
+    }
+
+    it('shows labelled menus as reply buttons and follows the tapped button', async () => {
+        const hello = textPayload('wamid.oi', 'oi');
+        await postWebhook(hello, sign(hello));
+        await waitForGraphCalls(1);
+        expect(graphBody(0)).toMatchObject({
+            type: 'interactive',
+            interactive: {
+                type: 'button',
+                action: {
+                    buttons: [
+                        { type: 'reply', reply: { id: '1', title: 'Informações' } },
+                        { type: 'reply', reply: { id: '2', title: 'Contato' } },
+                        { type: 'reply', reply: { id: '3', title: 'Encerrar' } },
+                    ],
+                },
+            },
+        });
+
+        const tap = readFileSync(
+            new URL('./fixtures/cloud-button-reply.json', import.meta.url),
+            'utf8',
+        );
+        await postWebhook(tap, sign(tap));
+        await waitForGraphCalls(2);
+        expect(JSON.stringify(graphBody(1))).toContain('Contato');
+    });
+
+    it('answers a photo with the text-only notice', async () => {
+        const photo = readFileSync(
+            new URL('./fixtures/cloud-image-message.json', import.meta.url),
+            'utf8',
+        );
+        await postWebhook(photo, sign(photo));
+        await waitForGraphCalls(1);
+        expect(graphBody(0)).toMatchObject({
+            type: 'text',
+            text: { body: expect.stringContaining('só entendo mensagens de texto') as unknown },
+        });
+    });
+
     it('ignora a reentrega do mesmo evento', async () => {
         await postWebhook(fixture, sign(fixture));
         await postWebhook(fixture, sign(fixture));
@@ -157,24 +219,118 @@ describe('CloudApiProvider', () => {
     });
 });
 
-describe('extractTextMessages', () => {
-    it('lê só mensagens de texto do campo messages', () => {
-        expect(extractTextMessages(payload)).toEqual([
+const readFixture = (name: string): unknown =>
+    JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
+
+describe('extractMessages', () => {
+    it('reads text messages from the messages field', () => {
+        expect(extractMessages(payload)).toEqual([
             expect.objectContaining({
                 from: '16505551234',
-                text: { body: 'Does it come in another color?' },
+                body: 'Does it come in another color?',
             }),
         ]);
     });
 
-    it('ignora status de entrega, outros objetos e payloads malformados', () => {
+    it('reads taps on reply buttons and list rows as the option id', () => {
+        expect(extractMessages(readFixture('cloud-button-reply'))).toEqual([
+            expect.objectContaining({ from: '16505551234', body: '2' }),
+        ]);
+        expect(extractMessages(readFixture('cloud-list-reply'))).toEqual([
+            expect.objectContaining({ body: '3' }),
+        ]);
+    });
+
+    it('reads template quick replies by payload, falling back to the text', () => {
+        const quickReply = (button: Record<string, string>) => ({
+            object: 'whatsapp_business_account',
+            entry: [
+                {
+                    changes: [
+                        {
+                            field: 'messages',
+                            value: { messages: [{ from: '1', id: 'w1', type: 'button', button }] },
+                        },
+                    ],
+                },
+            ],
+        });
+        expect(extractMessages(quickReply({ payload: 'menu', text: 'Ver menu' }))[0]?.body).toBe(
+            'menu',
+        );
+        expect(extractMessages(quickReply({ text: 'Ver menu' }))[0]?.body).toBe('Ver menu');
+    });
+
+    it('flags media as unsupported and ignores reactions', () => {
+        expect(extractMessages(readFixture('cloud-image-message'))).toEqual([
+            expect.objectContaining({ body: '', unsupportedType: 'image' }),
+        ]);
+        const reaction = {
+            object: 'whatsapp_business_account',
+            entry: [
+                {
+                    changes: [
+                        {
+                            field: 'messages',
+                            value: {
+                                messages: [
+                                    {
+                                        from: '1',
+                                        id: 'w2',
+                                        type: 'reaction',
+                                        reaction: { emoji: '👍' },
+                                    },
+                                ],
+                            },
+                        },
+                    ],
+                },
+            ],
+        };
+        expect(extractMessages(reaction)).toEqual([]);
+    });
+
+    it('ignores delivery statuses, other objects and malformed payloads', () => {
         const statuses = {
             object: 'whatsapp_business_account',
             entry: [{ changes: [{ field: 'messages', value: { statuses: [{ id: 'x' }] } }] }],
         };
-        expect(extractTextMessages(statuses)).toEqual([]);
-        expect(extractTextMessages({ object: 'page', entry: [] })).toEqual([]);
-        expect(extractTextMessages(null)).toEqual([]);
+        expect(extractMessages(statuses)).toEqual([]);
+        expect(extractMessages({ object: 'page', entry: [] })).toEqual([]);
+        expect(extractMessages(null)).toEqual([]);
+    });
+});
+
+describe('interactiveMenuPayload', () => {
+    const choices = (count: number, title = 'Opção') =>
+        Array.from({ length: count }, (_, index) => ({ id: String(index + 1), title }));
+
+    it('uses reply buttons for up to 3 short options', () => {
+        expect(interactiveMenuPayload('Escolha', choices(3))).toEqual({
+            type: 'button',
+            body: { text: 'Escolha' },
+            action: {
+                buttons: [1, 2, 3].map((n) => ({
+                    type: 'reply',
+                    reply: { id: String(n), title: 'Opção' },
+                })),
+            },
+        });
+    });
+
+    it('uses a list for up to 10 options or titles longer than a button allows', () => {
+        expect(interactiveMenuPayload('Escolha', choices(4))).toMatchObject({ type: 'list' });
+        expect(interactiveMenuPayload('Escolha', choices(2, 'x'.repeat(21)))).toMatchObject({
+            type: 'list',
+            action: { button: 'Ver opções', sections: [{ rows: choices(2, 'x'.repeat(21)) }] },
+        });
+    });
+
+    it('falls back to text past the Cloud API limits', () => {
+        expect(interactiveMenuPayload('Escolha', choices(11))).toBeUndefined();
+        expect(interactiveMenuPayload('Escolha', choices(2, 'x'.repeat(25)))).toBeUndefined();
+        expect(interactiveMenuPayload('x'.repeat(1025), choices(2))).toBeUndefined();
+        expect(interactiveMenuPayload('Escolha', [])).toBeUndefined();
     });
 });
 

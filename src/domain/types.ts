@@ -2,6 +2,12 @@
  * Tipos do domínio, independentes do canal de mensageria.
  */
 
+/** A menu option shown as a tappable button or list row; tapping it sends `id` back. */
+export interface MenuChoice {
+    readonly id: string;
+    readonly title: string;
+}
+
 /** Mensagem recebida, no formato mínimo de que os fluxos precisam. */
 export interface IncomingMessage {
     /** Identificador do contato no canal (ex.: `5511999999999@c.us`). */
@@ -10,8 +16,18 @@ export interface IncomingMessage {
     readonly fromMe?: boolean;
     readonly isStatus?: boolean;
     readonly broadcast?: boolean;
+    /**
+     * Set when the contact sent something the bot cannot read (image, audio, location…), with
+     * the channel's name for it. `body` is empty then.
+     */
+    readonly unsupportedType?: string;
     /** Responde ao contato no mesmo canal. */
     reply(text: string): Promise<unknown>;
+    /**
+     * Sends a menu with tappable options, where the channel has them (Cloud API buttons and
+     * lists). Channels without it get the menu as text through `reply`.
+     */
+    replyMenu?(text: string, choices: readonly MenuChoice[]): Promise<unknown>;
 }
 
 /** Dados coletados pelos nodes `input`, indexados pelo `field` de cada node. */

@@ -110,7 +110,8 @@ export function createBot(
     }
 
     async function handle(message: IncomingMessage): Promise<void> {
-        if (message.fromMe || message.body.trim() === '') return;
+        const empty = message.body.trim() === '' && message.unsupportedType === undefined;
+        if (message.fromMe || empty) return;
         metrics.messageReceived();
 
         if (!(await rateLimiter.allow(message.from))) {

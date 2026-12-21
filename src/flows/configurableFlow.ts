@@ -116,7 +116,18 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
             if (!ai) return skipAi(node, context);
             session.step = nodeId;
             break;
-        case 'menu':
+        case 'menu': {
+            session.step = nodeId;
+            await sessions.set(message.from, session);
+            const text = renderTemplate(node.message, templateContext);
+            const choices = Object.entries(node.options).map(([id, option]) =>
+                option.label === undefined ? undefined : { id, title: option.label },
+            );
+            if (message.replyMenu && choices.every((choice) => choice !== undefined)) {
+                return message.replyMenu(text, choices);
+            }
+            return message.reply(text);
+        }
         case 'input':
             session.step = nodeId;
             break;
@@ -167,6 +178,11 @@ export async function configurableFlow(
         session.step = 'idle';
         delete session.handoffUntil;
         await sessions.set(message.from, session);
+    }
+
+    // Images, audio and the like: say so and keep the conversation where it was.
+    if (message.unsupportedType !== undefined) {
+        return message.reply(flow.messages?.unsupported ?? MESSAGES.unsupported);
     }
 
     const node = flow.nodes[session.step];
