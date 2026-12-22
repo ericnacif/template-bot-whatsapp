@@ -9,9 +9,7 @@ const HOUR = 60 * 60_000;
 
 // Database 13 with unique contact ids, so nothing needs flushing and runs cannot collide.
 const redisUrl = testRedisUrl(3);
-const redis = redisUrl
-    ? connectRedis(redisUrl, { keyPrefix: testKeyPrefix('store') })
-    : undefined;
+const redis = redisUrl ? connectRedis(redisUrl, { keyPrefix: testKeyPrefix('store') }) : undefined;
 
 afterAll(async () => {
     if (redis) await deleteKeys(redis.client, testKeyPrefix('store'));

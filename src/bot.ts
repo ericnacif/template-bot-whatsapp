@@ -194,6 +194,7 @@ export function createBot(
         },
 
         stop: async () => {
+            provider.stopIntake?.();
             if (sweepTimer) clearInterval(sweepTimer);
             sweepTimer = null;
             // Finish what contacts are waiting for before the stores go away, within a limit.

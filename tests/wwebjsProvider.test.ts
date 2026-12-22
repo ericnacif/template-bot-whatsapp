@@ -42,6 +42,20 @@ describe('WwebjsProvider', () => {
         expect(handler).toHaveBeenCalledWith(message);
     });
 
+    it('takes in no new messages once shutdown begins, since WhatsApp Web never resends them', async () => {
+        const handler = vi.fn().mockResolvedValue(undefined);
+        provider.onMessage(handler);
+        await provider.start();
+
+        provider.stopIntake();
+        client.emit('message', makeMessage('oi'));
+        expect(handler).not.toHaveBeenCalled();
+
+        await provider.start();
+        client.emit('message', makeMessage('oi'));
+        expect(handler).toHaveBeenCalledOnce();
+    });
+
     it('flags media as unsupported, even with a caption, and replies through the original', async () => {
         const handler = vi.fn().mockResolvedValue(undefined);
         provider.onMessage(handler);

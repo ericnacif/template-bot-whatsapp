@@ -118,6 +118,7 @@ export class WwebjsProvider implements MessagingProvider {
     private handler: MessageHandler | null = null;
     private ready = false;
     private stopped = false;
+    private intakeStopped = false;
     private initializing = false;
     private reconnectTimer: NodeJS.Timeout | null = null;
     private reconnectDelay: number;
@@ -141,6 +142,7 @@ export class WwebjsProvider implements MessagingProvider {
 
     async start(): Promise<void> {
         this.stopped = false;
+        this.intakeStopped = false;
         await this.initialize();
     }
 
@@ -155,6 +157,10 @@ export class WwebjsProvider implements MessagingProvider {
 
     isReady(): boolean {
         return this.ready;
+    }
+
+    stopIntake(): void {
+        this.intakeStopped = true;
     }
 
     private bindEvents(): void {
@@ -186,6 +192,10 @@ export class WwebjsProvider implements MessagingProvider {
         this.client.on('message', (raw) => {
             const message = toIncoming(raw);
             if (!message || shouldIgnore(message)) return;
+            if (this.intakeStopped) {
+                logWarn('message_ignored_shutting_down');
+                return;
+            }
             void this.handler?.(message);
         });
     }

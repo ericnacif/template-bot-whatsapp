@@ -305,13 +305,17 @@ export function extractMessages(payload: unknown, phoneNumberId?: string): Cloud
 
 /**
  * Logs replies Meta could not deliver (status `failed`), with Meta's error code and title only:
- * no phone number, no text. Other statuses (sent, delivered, read) are ignored.
+ * no phone number, no text. Other statuses (sent, delivered, read) are ignored, and so are
+ * statuses of the app's other numbers when `phoneNumberId` is given.
  */
-export function logFailedDeliveries(payload: unknown): void {
-    if (!isRecord(payload)) return;
+export function logFailedDeliveries(payload: unknown, phoneNumberId?: string): void {
+    if (!isRecord(payload) || payload.object !== 'whatsapp_business_account') return;
     for (const entry of asArray(payload.entry)) {
         for (const change of isRecord(entry) ? asArray(entry.changes) : []) {
-            if (!isRecord(change) || !isRecord(change.value)) continue;
+            if (!isRecord(change) || change.field !== 'messages' || !isRecord(change.value))
+                continue;
+            const target = stringField(change.value.metadata, 'phone_number_id');
+            if (phoneNumberId !== undefined && target !== phoneNumberId) continue;
             for (const status of asArray(change.value.statuses)) {
                 if (!isRecord(status) || status.status !== 'failed') continue;
                 const [error] = asArray(status.errors);
@@ -585,7 +589,7 @@ export class CloudApiProvider implements MessagingProvider {
         // Meta resends events that are not acknowledged quickly, so processing continues
         // after the 200.
         sendJson(response, 200, { status: 'received' });
-        logFailedDeliveries(payload);
+        logFailedDeliveries(payload, this.credentials.phoneNumberId);
         for (const message of extractMessages(payload, this.credentials.phoneNumberId)) {
             const task = this.dispatch(message);
             this.pending.add(task);

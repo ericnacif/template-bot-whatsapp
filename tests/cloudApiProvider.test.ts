@@ -150,6 +150,66 @@ describe('CloudApiProvider', () => {
         expect(failures[0]).not.toContain('5511999999999');
     });
 
+    it("does not answer messages sent to the app's other numbers", async () => {
+        const other = fixture.replaceAll(credentials.phoneNumberId, '999999999999999');
+        expect(other).not.toBe(fixture);
+
+        expect((await postWebhook(other, sign(other))).status).toBe(200);
+        await provider.drain();
+
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("does not log failed deliveries of the app's other numbers", async () => {
+        const payload = JSON.stringify({
+            object: 'whatsapp_business_account',
+            entry: [
+                {
+                    changes: [
+                        {
+                            field: 'messages',
+                            value: {
+                                metadata: { phone_number_id: '999999999999999' },
+                                statuses: [{ status: 'failed', errors: [{ code: 131026 }] }],
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+
+        await postWebhook(payload, sign(payload));
+
+        const logged = vi.mocked(console.warn).mock.calls.map(([line]) => String(line));
+        expect(logged.some((line) => line.includes('cloud_delivery_failed'))).toBe(false);
+    });
+
+    it('stays silent on system events such as a number change', async () => {
+        const system = JSON.stringify({
+            object: 'whatsapp_business_account',
+            entry: [
+                {
+                    changes: [
+                        {
+                            field: 'messages',
+                            value: {
+                                metadata: { phone_number_id: credentials.phoneNumberId },
+                                messages: [
+                                    { from: '5511999999999', id: 'wamid.sys', type: 'system' },
+                                ],
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+
+        expect((await postWebhook(system, sign(system))).status).toBe(200);
+        await provider.drain();
+
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('refuses verification with a wrong token (403)', async () => {
         const query = 'hub.mode=subscribe&hub.verify_token=errado&hub.challenge=1158201444';
         const response = await fetch(`${baseUrl}/webhook?${query}`);
@@ -772,6 +832,27 @@ describe('retryAfterMs', () => {
     });
 });
 
+describe('CloudApiProvider without a handler', () => {
+    it('answers 503 until the bot registers, so Meta delivers the event again later', async () => {
+        const provider = new CloudApiProvider({ ...credentials, fetch: vi.fn<typeof fetch>() });
+        await provider.start();
+        const server = startHttpServer({ port: 0, routes: provider.routes });
+        await once(server, 'listening');
+        const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/webhook`;
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'x-hub-signature-256': sign(fixture) },
+                body: fixture,
+            });
+            expect(response.status).toBe(503);
+        } finally {
+            await closeHttpServer(server);
+            await provider.stop();
+        }
+    });
+});
+
 describe('splitText', () => {
     it('keeps short texts whole', () => {
         expect(splitText('oi', 10)).toEqual(['oi']);
@@ -783,6 +864,11 @@ describe('splitText', () => {
         const parts = splitText(text, 10);
         expect(parts).toEqual(['aaaaaa', 'bbbbbb ccc']);
         expect(splitText('x'.repeat(9) + '😀', 10)).toEqual(['x'.repeat(9), '😀']);
+        // A line break in the first half of the window would leave a tiny part: cut at a word.
+        expect(splitText(`ab\n${'c'.repeat(4)} ${'d'.repeat(6)}`, 10)).toEqual([
+            'ab\ncccc',
+            'dddddd',
+        ]);
         expect(splitText('x'.repeat(25), 10)).toEqual([
             'x'.repeat(10),
             'x'.repeat(10),

@@ -242,6 +242,30 @@ describe('createBot', () => {
         expect(events).toEqual(['message done', 'provider.stop']);
     });
 
+    it('closes the channel intake before draining, then the channel, then the stores', async () => {
+        const events: string[] = [];
+        const { bot, provider, sessions } = setup();
+        Object.assign(provider, {
+            stopIntake: () => events.push('intake'),
+            drain: async () => {
+                events.push('drain');
+            },
+        });
+        vi.spyOn(provider, 'stop').mockImplementation(async () => {
+            events.push('provider.stop');
+        });
+        Object.assign(sessions, {
+            disconnect: async () => {
+                events.push('sessions.disconnect');
+            },
+        });
+        await bot.start();
+
+        await bot.stop();
+
+        expect(events).toEqual(['intake', 'drain', 'provider.stop', 'sessions.disconnect']);
+    });
+
     it('waits for messages the channel accepted but has not delivered yet', async () => {
         const events: string[] = [];
         const { bot, provider } = setup({

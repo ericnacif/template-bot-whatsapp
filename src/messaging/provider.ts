@@ -26,6 +26,12 @@ export interface MessagingProvider {
      * processed (e.g. webhooks acknowledged but still being deduplicated). Used on shutdown.
      */
     drain?(): Promise<void>;
+    /**
+     * Stops taking in new messages, before the drain on shutdown. For a channel that never
+     * delivers a message again (WhatsApp Web), new ones would only stretch the drain and be cut
+     * halfway; a channel that redelivers stops intake on its own (the Cloud API answers 503).
+     */
+    stopIntake?(): void;
     /** HTTP routes the channel needs (e.g. a webhook), served alongside /health. */
     readonly routes?: readonly HttpRoute[];
 }

@@ -75,17 +75,20 @@ export class RedisContactLock implements ContactLock {
     }
 
     private keepAlive(key: string, token: string): NodeJS.Timeout {
-        const timer = setInterval(() => {
-            this.redis.client
-                .eval(EXTEND_SCRIPT, { keys: [key], arguments: [token, String(this.ttlMs)] })
-                .then((renewed) => {
-                    // Someone else holds it now (it expired while Redis was unreachable).
-                    if (renewed === 0) clearInterval(timer);
-                })
-                .catch((error: unknown) => {
-                    logWarn('contact_lock_renew_failed', { error: errorMessage(error) });
-                });
-        }, Math.max(1, Math.floor(this.ttlMs / 3)));
+        const timer = setInterval(
+            () => {
+                this.redis.client
+                    .eval(EXTEND_SCRIPT, { keys: [key], arguments: [token, String(this.ttlMs)] })
+                    .then((renewed) => {
+                        // Someone else holds it now (it expired while Redis was unreachable).
+                        if (renewed === 0) clearInterval(timer);
+                    })
+                    .catch((error: unknown) => {
+                        logWarn('contact_lock_renew_failed', { error: errorMessage(error) });
+                    });
+            },
+            Math.max(1, Math.floor(this.ttlMs / 3)),
+        );
         timer.unref();
         return timer;
     }
