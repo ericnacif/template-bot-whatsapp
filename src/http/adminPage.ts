@@ -240,6 +240,9 @@ const SCRIPT = `
                 if (error.message === 'unauthorized') {
                     sessionStorage.removeItem(TOKEN_KEY);
                     showLogin('Token inválido. Confira o ADMIN_API_TOKEN.');
+                } else if ($('dashboard').hidden) {
+                    // Nothing on screen yet: say so on the login card instead of a blank page.
+                    showLogin('Não consegui carregar os dados (' + error.message + '). Tente de novo em instantes.');
                 } else {
                     $('stat-updated').textContent = 'falhou';
                 }
