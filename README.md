@@ -209,12 +209,12 @@ The token generated in API Setup expires after about 24 hours. For continuous us
 Webhook security and delivery:
 
 - `GET /webhook` only answers the challenge when `hub.mode` is `subscribe` and `hub.verify_token` matches.
-- `POST /webhook` checks `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the App Secret) in constant time and answers 403 on mismatch. Bodies over 1 MB get 413.
+- `POST /webhook` checks `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the App Secret) in constant time and answers 403 on mismatch. A request without a well-formed signature is refused before its body is read. Bodies over 3 MB (Meta's maximum) get 413, and past 24 MB of bodies being read at once new ones get 503, which Meta retries.
 - The bot answers 200 before processing, so Meta does not resend the event. Before startup and during shutdown it answers 503, and Meta delivers the event again later.
 - Only messages sent to the configured `CLOUD_API_PHONE_NUMBER_ID` are handled; events for other numbers of the same app are ignored.
 - Redelivered events are dropped by message id. With `SESSION_DRIVER=redis`, that record lives in Redis and holds across restarts and instances.
-- Graph API replies are retried on 429, 5xx, timeouts and network errors, with exponential backoff and honoring Meta's `Retry-After` (up to 30 seconds). Each attempt times out after 10 seconds.
-- Texts over 4096 characters (Meta's limit) go out as several messages, split at paragraphs or words.
+- Graph API replies are retried on 429, 5xx, Meta's rate-limit codes (4, 80007, 130429 and 131056, which come with HTTP 400), timeouts and network errors, with exponential backoff and honoring Meta's `Retry-After` (up to 30 seconds). Each attempt times out after 10 seconds. A menu goes out again as plain text only when Meta refuses its format (codes 100, 131008 and 131009). The codes follow Meta's [error reference](https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes) and were not tested against a live number.
+- Texts over 4096 characters (Meta's limit) go out as several messages, split at line breaks or words.
 - Messages Meta could not deliver (status `failed`) are logged with Meta's error code, without phone number or text.
 
 ### Docker Compose

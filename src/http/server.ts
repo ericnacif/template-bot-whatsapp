@@ -82,6 +82,11 @@ export function startHttpServer({
         }
     });
 
+    // Meta and Prometheus send small requests quickly. Node's defaults (60 s for the headers,
+    // 300 s for the whole request) would let a slow client hold a connection for minutes.
+    server.headersTimeout = 10_000;
+    server.requestTimeout = 30_000;
+
     server.on('error', (error) => logError('http_server_failed', { error: error.message }));
     server.listen(port, host, () => {
         const { port: boundPort } = server.address() as AddressInfo;
@@ -116,17 +121,71 @@ export function sendText(response: http.ServerResponse, statusCode: number, body
     response.end(body);
 }
 
-/** Reads the raw request body, refusing bodies larger than `limitBytes`. */
-export async function readBody(request: http.IncomingMessage, limitBytes: number): Promise<Buffer> {
+/**
+ * Memory shared by the bodies being read at the same time. Without it, many slow uploads (each
+ * under the per-request limit) could add up until the process runs out of memory.
+ */
+export class ByteBudget {
+    private used = 0;
+    readonly maxBytes: number;
+
+    constructor(maxBytes: number) {
+        this.maxBytes = maxBytes;
+    }
+
+    /** Takes `bytes` from the budget; `false` when that would go over it. */
+    take(bytes: number): boolean {
+        if (this.used + bytes > this.maxBytes) return false;
+        this.used += bytes;
+        return true;
+    }
+
+    give(bytes: number): void {
+        this.used = Math.max(0, this.used - bytes);
+    }
+
+    get usedBytes(): number {
+        return this.used;
+    }
+}
+
+/**
+ * Reads the raw request body, refusing bodies larger than `limitBytes`. With a `budget`, the
+ * bytes count against it while the body is read and go back to it once it is done; running out
+ * throws `BusyError`, so the caller can answer 503 and let the sender retry.
+ */
+export async function readBody(
+    request: http.IncomingMessage,
+    limitBytes: number,
+    budget?: ByteBudget,
+): Promise<Buffer> {
+    const declared = Number(request.headers['content-length']);
+    if (Number.isFinite(declared) && declared > limitBytes) {
+        request.resume();
+        throw new PayloadTooLargeError(limitBytes);
+    }
     const chunks: Buffer[] = [];
     let size = 0;
-    for await (const chunk of request) {
-        const buffer = chunk as Buffer;
-        size += buffer.length;
-        if (size > limitBytes) throw new PayloadTooLargeError(limitBytes);
-        chunks.push(buffer);
+    try {
+        for await (const chunk of request) {
+            const buffer = chunk as Buffer;
+            size += buffer.length;
+            if (size > limitBytes) throw new PayloadTooLargeError(limitBytes);
+            if (budget && !budget.take(buffer.length)) throw new BusyError();
+            chunks.push(buffer);
+        }
+        return Buffer.concat(chunks);
+    } finally {
+        if (budget) budget.give(chunks.reduce((total, chunk) => total + chunk.length, 0));
     }
-    return Buffer.concat(chunks);
+}
+
+/** The server is already reading as many bodies as its memory budget allows. */
+export class BusyError extends Error {
+    constructor() {
+        super('Too many request bodies are being read at once.');
+        this.name = 'BusyError';
+    }
 }
 
 export class PayloadTooLargeError extends Error {

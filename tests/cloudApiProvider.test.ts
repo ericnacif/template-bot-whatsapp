@@ -257,9 +257,21 @@ describe('CloudApiProvider', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it('refuses bodies over 1 MB with 413', async () => {
-        const response = await postWebhook('x'.repeat(1024 * 1024 + 1), sign('x'));
+    it("accepts signed bodies up to Meta's 3 MB and refuses larger ones with 413", async () => {
+        const big = JSON.stringify({ object: 'whatsapp_business_account', pad: 'x'.repeat(2_000_000) });
+        expect((await postWebhook(big, sign(big))).status).toBe(200);
+
+        const response = await postWebhook('x'.repeat(3 * 1024 * 1024 + 1), sign('x'));
         expect(response.status).toBe(413);
+    });
+
+    it('refuses a request without a well-formed signature before reading its body', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        for (const signature of [undefined, 'sha256=abc', 'md5=x']) {
+            const response = await postWebhook(fixture, signature);
+            expect(response.status).toBe(403);
+        }
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('refuses invalid JSON with 400', async () => {
@@ -586,6 +598,22 @@ describe('CloudApiProvider Graph API retries', () => {
         expect(sleep).toHaveBeenCalledWith(2000);
     });
 
+    it.each([4, 80007, 130429, 131056])(
+        'retries the rate-limit code %i, which Meta sends with HTTP 400',
+        async (code) => {
+            const fetchMock = vi
+                .fn<typeof fetch>()
+                .mockResolvedValueOnce(graphError(400, {}, code))
+                .mockResolvedValueOnce(graphOk());
+            const { provider, sleep } = makeProvider(fetchMock);
+
+            await provider.sendText('5511999999999', 'oi');
+
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            expect(sleep).toHaveBeenCalledOnce();
+        },
+    );
+
     it('does not retry other 4xx, which mean the request is wrong', async () => {
         const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(graphError(400));
         const { provider, sleep } = makeProvider(fetchMock);
@@ -680,9 +708,27 @@ describe('CloudApiProvider Graph API retries', () => {
         expect(bodies.map(({ type }) => type)).toEqual(['interactive', 'text']);
     });
 
+    it.each([100, 131008, 131009])(
+        'sends the menu as text after the format error %i',
+        async (code) => {
+            const fetchMock = vi
+                .fn<typeof fetch>()
+                .mockResolvedValueOnce(graphError(400, {}, code))
+                .mockResolvedValueOnce(graphOk());
+            const { provider } = makeProvider(fetchMock);
+
+            await provider.sendMenu('5511999999999', 'Escolha', [{ id: '1', title: 'A' }]);
+
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        },
+    );
+
     it.each([
         ['an auth error', 401, undefined],
         ['the 24-hour window', 400, 131047],
+        ['an undeliverable number', 400, 131026],
+        ['a blocked account', 400, 368],
+        ['a spam restriction', 400, 131048],
     ])('does not repeat the menu as text after %s', async (_name, status, code) => {
         const fetchMock = vi
             .fn<typeof fetch>()

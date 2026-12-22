@@ -3,7 +3,15 @@ import type http from 'node:http';
 import type { Config } from '../config.ts';
 import type { IncomingMessage, MenuChoice } from '../domain/types.ts';
 import type { HttpRoute } from '../http/server.ts';
-import { PayloadTooLargeError, readBody, requestUrl, sendJson, sendText } from '../http/server.ts';
+import {
+    BusyError,
+    ByteBudget,
+    PayloadTooLargeError,
+    readBody,
+    requestUrl,
+    sendJson,
+    sendText,
+} from '../http/server.ts';
 import { anonymizeUserId, logDebug, logError, logWarn } from '../middlewares/logger.ts';
 import { errorMessage } from '../utils/errors.ts';
 import type { MessageDeduplicator } from './deduplicator.ts';
@@ -11,7 +19,16 @@ import { InMemoryDeduplicator } from './deduplicator.ts';
 import type { MessageHandler, MessagingProvider } from './provider.ts';
 
 const GRAPH_API_URL = 'https://graph.facebook.com';
-const MAX_BODY_BYTES = 1024 * 1024;
+/** Meta's documented maximum: "Webhook payloads can be up to 3 MB." */
+const MAX_BODY_BYTES = 3 * 1024 * 1024;
+/**
+ * Memory for webhook bodies being read at once. The signature can only be checked on the whole
+ * body, so anyone can send one: past this, new requests get a 503 (Meta retries those) instead
+ * of the process growing until it is killed.
+ */
+const MAX_BUFFERED_BYTES = 8 * MAX_BODY_BYTES;
+/** `X-Hub-Signature-256` as Meta sends it. */
+const SIGNATURE_HEADER = /^sha256=[0-9a-f]{64}$/i;
 /**
  * Longest wait honored from a `Retry-After` header. Meta asking for more means the retry
  * would fail too, so the send gives up instead of stalling the contact's queue.
@@ -78,24 +95,33 @@ function graphErrorCode(body: string): number | undefined {
     }
 }
 
-/** Outside the 24-hour customer service window, Meta refuses any free-form message. */
-const OUTSIDE_SERVICE_WINDOW = 131047;
+/**
+ * Meta's codes for a request that is fine but must wait: app (4), account (80007) and
+ * throughput (130429) rate limits, and too many messages to the same contact (131056). They
+ * come with HTTP 400, so the status alone does not say the send should be retried.
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes
+ */
+const RATE_LIMIT_CODES = new Set([4, 80007, 130429, 131056]);
 
 /**
- * Whether Meta refused the interactive message for its format (a 400), so the same menu as plain
- * text can go through. Auth errors, the 24-hour window and the like would fail as text too.
+ * Codes for a malformed request: unsupported parameter or length (100), missing (131008) or
+ * invalid (131009) parameter. Only these mean that the same menu as plain text can go through;
+ * a rate limit, an unreachable number or a blocked account would fail as text too.
  */
+const FORMAT_ERROR_CODES = new Set([100, 131008, 131009]);
+
+/** Whether Meta refused the interactive message for its format. */
 function isFormatRejection(error: unknown): error is GraphApiError {
     return (
         error instanceof GraphApiError &&
         error.status === 400 &&
-        error.code !== OUTSIDE_SERVICE_WINDOW
+        (error.code === undefined || FORMAT_ERROR_CODES.has(error.code))
     );
 }
 
-/** 429 (rate limit) and 5xx are transient; other 4xx mean the request itself is wrong. */
-function isRetryableStatus(status: number): boolean {
-    return status === 429 || status >= 500;
+/** 429, 5xx and Meta's rate-limit codes are transient; other 4xx mean the request is wrong. */
+function isRetryable(status: number, code: number | undefined): boolean {
+    return status === 429 || status >= 500 || (code !== undefined && RATE_LIMIT_CODES.has(code));
 }
 
 /** `Retry-After` in seconds or as an HTTP date; `undefined` when absent or invalid. */
@@ -342,6 +368,7 @@ export class CloudApiProvider implements MessagingProvider {
     private handler: MessageHandler | null = null;
     private running = false;
     private readonly pending = new Set<Promise<void>>();
+    private readonly bodyBudget = new ByteBudget(MAX_BUFFERED_BYTES);
 
     constructor({
         fetch: fetchImpl = globalThis.fetch,
@@ -409,7 +436,8 @@ export class CloudApiProvider implements MessagingProvider {
 
     /**
      * Sends a menu as reply buttons or a list when it fits, as text otherwise. If Meta rejects
-     * the interactive message (a 4xx), the menu goes out as text, which always lists the options.
+     * the interactive message for its format, the menu goes out as text, which always lists the
+     * options.
      */
     async sendMenu(to: string, body: string, choices: readonly MenuChoice[]): Promise<void> {
         const interactive = interactiveMenuPayload(body, choices);
@@ -433,7 +461,8 @@ export class CloudApiProvider implements MessagingProvider {
     }
 
     /**
-     * POSTs to `/{phone-number-id}/messages`, retrying 429, 5xx, timeouts and network errors
+     * POSTs to `/{phone-number-id}/messages`, retrying 429, 5xx, Meta's rate-limit codes,
+     * timeouts and network errors
      * with exponential backoff (or the `Retry-After` Meta sends). Delivery is at least once:
      * a timed-out request may have gone through, and the retry can repeat that message.
      */
@@ -465,7 +494,7 @@ export class CloudApiProvider implements MessagingProvider {
                     response.status,
                     graphErrorCode(text),
                 );
-                if (!isRetryableStatus(response.status)) throw error;
+                if (!isRetryable(response.status, error.code)) throw error;
                 waitMs = retryAfterMs(response.headers.get('retry-after'));
                 if (waitMs !== undefined && waitMs > MAX_RETRY_AFTER_MS) throw error;
             } catch (caught) {
@@ -510,25 +539,35 @@ export class CloudApiProvider implements MessagingProvider {
             sendJson(response, 503, { status: 'not_ready' });
             return;
         }
+        // Meta always signs: a request without a well-formed signature is refused before its
+        // body is read, so it costs no memory.
+        const header = request.headers['x-hub-signature-256'];
+        const signature = typeof header === 'string' && SIGNATURE_HEADER.test(header) ? header : undefined;
+        if (!signature) {
+            request.resume();
+            logWarn('cloud_webhook_invalid_signature');
+            sendJson(response, 403, { status: 'invalid_signature' });
+            return;
+        }
+
         let rawBody: Buffer;
         try {
-            rawBody = await readBody(request, MAX_BODY_BYTES);
+            rawBody = await readBody(request, MAX_BODY_BYTES, this.bodyBudget);
         } catch (error) {
             if (error instanceof PayloadTooLargeError) {
                 sendJson(response, 413, { status: 'payload_too_large' });
                 return;
             }
+            if (error instanceof BusyError) {
+                logWarn('cloud_webhook_busy', { bufferedBytes: this.bodyBudget.usedBytes });
+                response.setHeader('retry-after', '5');
+                sendJson(response, 503, { status: 'busy' });
+                return;
+            }
             throw error;
         }
 
-        const signature = request.headers['x-hub-signature-256'];
-        if (
-            !isValidSignature(
-                rawBody,
-                typeof signature === 'string' ? signature : undefined,
-                this.credentials.appSecret,
-            )
-        ) {
+        if (!isValidSignature(rawBody, signature, this.credentials.appSecret)) {
             logWarn('cloud_webhook_invalid_signature');
             sendJson(response, 403, { status: 'invalid_signature' });
             return;

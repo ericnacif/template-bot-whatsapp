@@ -211,12 +211,12 @@ O token gerado no API Setup expira em cerca de 24 horas. Para uso contínuo, cri
 Segurança e entrega do webhook:
 
 - `GET /webhook` só responde ao desafio quando `hub.mode` é `subscribe` e o `hub.verify_token` confere.
-- `POST /webhook` confere o `X-Hub-Signature-256` (HMAC-SHA256 do corpo cru com o App Secret) em tempo constante e responde 403 se não bater. Corpos acima de 1 MB recebem 413.
+- `POST /webhook` confere o `X-Hub-Signature-256` (HMAC-SHA256 do corpo cru com o App Secret) em tempo constante e responde 403 se não bater. Um pedido sem assinatura bem formada é recusado antes de o corpo ser lido. Corpos acima de 3 MB (o máximo da Meta) recebem 413, e com mais de 24 MB de corpos sendo lidos ao mesmo tempo os novos recebem 503, que a Meta reenvia.
 - O bot responde 200 antes de processar, para a Meta não reenviar o evento. Antes de subir e durante o desligamento, responde 503, e a Meta entrega de novo depois.
 - Só são atendidas as mensagens enviadas ao `CLOUD_API_PHONE_NUMBER_ID` configurado; eventos de outros números do mesmo app são ignorados.
 - Eventos reenviados são descartados pelo id da mensagem. Com `SESSION_DRIVER=redis`, esse registro fica no Redis e vale entre reinícios e entre instâncias.
-- As respostas pela Graph API são repetidas em 429, 5xx, timeout e erro de rede, com backoff exponencial e respeitando o `Retry-After` da Meta (até 30 segundos). Cada tentativa tem timeout de 10 segundos.
-- Textos acima de 4096 caracteres (o limite da Meta) saem em mais de uma mensagem, quebrados em parágrafos ou palavras.
+- As respostas pela Graph API são repetidas em 429, 5xx, nos códigos de limite da Meta (4, 80007, 130429 e 131056, que vêm com HTTP 400), timeout e erro de rede, com backoff exponencial e respeitando o `Retry-After` da Meta (até 30 segundos). Cada tentativa tem timeout de 10 segundos. Um menu só é reenviado como texto quando a Meta recusa o formato (códigos 100, 131008 e 131009). Os códigos seguem a [referência de erros](https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes) da Meta e não foram testados com um número real.
+- Textos acima de 4096 caracteres (o limite da Meta) saem em mais de uma mensagem, quebrados em quebras de linha ou palavras.
 - Mensagens que a Meta não conseguiu entregar (status `failed`) aparecem no log com o código de erro da Meta, sem telefone nem texto.
 
 ### Docker Compose
