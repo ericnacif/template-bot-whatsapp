@@ -40,6 +40,19 @@ interface FlowContext {
     depth: number;
 }
 
+/**
+ * Options in the order buttons show them. JavaScript lists number-like keys in ascending order,
+ * whatever the order in the JSON, so a "0 - Voltar" written last would come first; by the usual
+ * convention 0 (back or exit) goes last, after the other numbers.
+ */
+export function optionOrder<T>(options: Record<string, T>): [string, T][] {
+    const entries = Object.entries(options);
+    const zero = entries.filter(([id]) => id === '0');
+    return zero.length > 0 && entries.length > 1
+        ? [...entries.filter(([id]) => id !== '0'), ...zero]
+        : entries;
+}
+
 /** The menu option the contact picked: its exact key, or the one equal once normalized. */
 function pickOption<T>(options: Record<string, T>, body: string, input: string): T | undefined {
     if (Object.hasOwn(options, body)) return options[body];
@@ -150,7 +163,7 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
             session.step = nodeId;
             await sessions.set(message.from, session);
             const text = renderTemplate(node.message, templateContext);
-            const choices = Object.entries(node.options).map(([id, option]) =>
+            const choices = optionOrder(node.options).map(([id, option]) =>
                 option.label === undefined ? undefined : { id, title: option.label },
             );
             if (message.replyMenu && choices.every((choice) => choice !== undefined)) {

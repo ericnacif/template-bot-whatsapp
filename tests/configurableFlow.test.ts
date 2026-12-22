@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { configurableFlow } from '../src/flows/configurableFlow.ts';
+import { configurableFlow, optionOrder } from '../src/flows/configurableFlow.ts';
 import { loadFlow, validateFlow } from '../src/config/flowLoader.ts';
 import type { IncomingMessage } from '../src/domain/types.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
@@ -502,5 +502,16 @@ describe('configurableFlow — a failed session write after saving the lead', ()
 
         await configurableFlow(makeMessage('Ana de novo', user), deps);
         expect(leads.leads).toHaveLength(1);
+    });
+});
+
+describe('optionOrder', () => {
+    it('keeps 0 (back) after the other numbers, as the menu text lists it', () => {
+        const submenu = loadFlow('config/flows/default.json').nodes.submenu_info;
+        expect(submenu?.type).toBe('menu');
+        if (submenu?.type !== 'menu') return;
+        expect(optionOrder(submenu.options).map(([id]) => id)).toEqual(['1', '2', '0']);
+        expect(optionOrder({ sim: 1, não: 2 }).map(([id]) => id)).toEqual(['sim', 'não']);
+        expect(optionOrder({ 0: 'only' }).map(([id]) => id)).toEqual(['0']);
     });
 });
