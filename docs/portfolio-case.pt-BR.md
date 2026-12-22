@@ -45,13 +45,13 @@ npm run simulate:pousada
 
 Digite, em sequência: `oi`, `2`, um nome, uma data de entrada, uma data de saída e o número de hóspedes. Use `falar com atendente` para demonstrar o handoff e `/sair` para encerrar.
 
-- [Vídeo de 32 segundos](demo-pousada.mp4)
+- [Vídeo de 33 segundos](demo-pousada.mp4)
 - [Captura estática](demo-pousada.png)
 - Arquivo do fluxo: [`examples/pousada/flow.json`](../examples/pousada/flow.json)
 
 ## Evidências técnicas
 
-Na versão 3.0.0 (medição de 22/12/2026), a suíte tem 269 testes em 31 arquivos, incluindo testes de integração com Redis e PostgreSQL reais e o script do painel rodando num DOM, com 98,1% de cobertura de linhas, 96,5% de statements, 91,1% de branches e 95,4% de funções. A CI falha abaixo de 95/90/94/97 (statements, branches, funções, linhas), se recusa a rodar sem os bancos de teste, roda lint type-aware, typecheck, build e auditoria de produção, analisa o código com CodeQL, o histórico com Gitleaks e a imagem com Trivy, e sobe a imagem Docker para conferir o `/health` e rodar a demo.
+Depois da terceira rodada de revisão (medição de 22/12/2026), a suíte tem 343 testes em 32 arquivos, incluindo testes de integração com Redis e PostgreSQL reais e o script do painel rodando num DOM, com 97,9% de cobertura de linhas, 96,3% de statements, 91,4% de branches e 95,6% de funções. A CI falha abaixo de 95/90/94/97 (statements, branches, funções, linhas), se recusa a rodar sem os bancos de teste, roda lint type-aware, typecheck, build e auditoria de produção, analisa o código com CodeQL, o histórico com Gitleaks e a imagem com Trivy, e sobe a imagem Docker para conferir o `/health`, abrir o Chromium e rodar a demo, e sobe o Compose com o `.env.example` até aparecer o QR code.
 
 As decisões de arquitetura estão em [ADRs](adr/README.md): [TypeScript e união discriminada](adr/0001-typescript-and-discriminated-union-for-flows.md), [porta de mensageria com dois providers](adr/0002-messaging-port-with-two-providers.md), [leads no PostgreSQL com jsonb](adr/0003-postgres-leads-with-jsonb-and-sql-migrations.md) e [painel só de leitura](adr/0004-read-only-panel-without-conversation-history.md).
 

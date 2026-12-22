@@ -39,6 +39,7 @@ O que já foi entregue, as decisões por trás de cada etapa e o que vem depois.
 - **Segurança na CI.** `npm audit` de produção zerado e barrando qualquer alerta, CodeQL, Gitleaks e Trivy na imagem (também antes de cada release), que deixou de levar npm. Actions de terceiros fixadas por commit. Token opcional no `/metrics`.
 - **Consistência.** Código, comentários e documentação técnica em inglês; textos da conversa em português. Badge de cobertura publicado pela CI.
 - **Duas rodadas de revisão.** Agentes revisaram a pilha inteira duas vezes; a segunda rodada achou 87 pontos, todos tratados: travamentos por URL inválida, laços no fluxo, mensagens de outros números, handoff cortado pelo TTL, carregador mais estrito, release que só publica o que passou na CI e no scan das duas arquiteturas, contêiner endurecido, testes de integração isolados e demo gerada da saída real do simulador.
+- **Terceira rodada de revisão.** Uma avaliação do zero da v3.0.0 achou 48 defeitos, todos corrigidos: o Compose documentado que não abria o Chromium (agora a CI abre o navegador e espera o QR), memória do webhook limitada antes da assinatura, códigos de limite da Meta, silêncio total durante o handoff, menus que aceitam "Sim", migrações sem o timeout das consultas, carregador e schema mais estritos, CI e Dependabot sem divergir das imagens do Compose e testes que antes não pegariam a retirada do lock, do prefixo do Redis ou do filtro por número.
 
 ## Próximos passos
 
