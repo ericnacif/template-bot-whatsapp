@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { RedisConnection } from '../src/utils/redisConnection.ts';
 import { createContactLock, noContactLock, RedisContactLock } from '../src/utils/contactLock.ts';
 import { connectRedis } from '../src/utils/redisConnection.ts';
-import { redisDatabaseUrl } from './helpers.ts';
+import { testRedisUrl } from './helpers.ts';
 
 describe('createContactLock', () => {
     it('does not lock without Redis', async () => {
@@ -29,7 +29,7 @@ describe('RedisContactLock', () => {
 });
 
 // Database 4, so other suites cannot interfere.
-const url = process.env.REDIS_URL && redisDatabaseUrl(process.env.REDIS_URL, 4);
+const url = testRedisUrl(4);
 
 describe.skipIf(!url)('RedisContactLock (integration)', () => {
     let redis: RedisConnection;

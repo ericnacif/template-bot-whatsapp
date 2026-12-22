@@ -319,7 +319,7 @@ AI_TIMEOUT_SECONDS=20
 
 ## Quality
 
-The coverage badge is published by CI from `main`. In CI, with real Redis and PostgreSQL, the build fails below 94% statements, 88% branches, 92% functions or 95% lines. The Redis and PostgreSQL drivers count towards it; without `REDIS_URL` and `DATABASE_URL` their integration tests are skipped and the local floor is lower.
+The coverage badge is published by CI from `main`. In CI, with real Redis and PostgreSQL, the build fails below 94% statements, 88% branches, 92% functions or 95% lines. The Redis and PostgreSQL drivers count towards it; without `TEST_REDIS_URL` and `TEST_DATABASE_URL` their integration tests are skipped and the local floor is lower (CI refuses to run without them).
 
 Every pull request runs:
 

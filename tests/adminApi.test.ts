@@ -12,6 +12,7 @@ import { ADMIN_PAGE_CSP } from '../src/http/adminPage.ts';
 import { closeHttpServer, startHttpServer } from '../src/http/server.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
 import { PostgresLeadStore } from '../src/utils/postgresLeadStore.ts';
+import { createTestSchema, testDatabaseUrl } from './helpers.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 import { FakeProvider } from './fakeProvider.ts';
 
@@ -141,18 +142,15 @@ describe('Admin read API', () => {
     });
 });
 
-// Integration: the API reads from a real PostgreSQL when DATABASE_URL is set (CI starts one).
-const connectionString = process.env.DATABASE_URL;
+// Integration: the API reads from a real PostgreSQL when TEST_DATABASE_URL is set (CI starts one).
+const connectionString = testDatabaseUrl();
 
 describe.skipIf(!connectionString)('Admin read API with PostgreSQL (integration)', () => {
     it('lists leads stored in Postgres', async () => {
         // Own schema: test files run in parallel against the same database.
         const admin = new pg.Pool({ connectionString });
-        await admin.query('DROP SCHEMA IF EXISTS admin_api_test CASCADE');
-        await admin.query('CREATE SCHEMA admin_api_test');
-        const url = new URL(connectionString ?? '');
-        url.searchParams.set('options', '-c search_path=admin_api_test');
-        const store = new PostgresLeadStore({ connectionString: url.toString() });
+        const schema = await createTestSchema(connectionString ?? '', admin);
+        const store = new PostgresLeadStore({ connectionString: schema.url });
         try {
             await store.save(lead);
             const { get } = await serve(store);
@@ -161,7 +159,7 @@ describe.skipIf(!connectionString)('Admin read API with PostgreSQL (integration)
             expect(await (await get('/api/leads')).json()).toEqual({ leads: [lead] });
         } finally {
             await store.close();
-            await admin.query('DROP SCHEMA admin_api_test CASCADE');
+            await schema.drop();
             await admin.end();
         }
     });

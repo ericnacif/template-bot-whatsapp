@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { InMemoryDeduplicator, RedisDeduplicator } from '../src/messaging/deduplicator.ts';
 import type { RedisConnection } from '../src/utils/redisConnection.ts';
 import { connectRedis } from '../src/utils/redisConnection.ts';
-import { redisDatabaseUrl, unreachableRedisUrl } from './helpers.ts';
+import { testRedisUrl, unreachableRedisUrl } from './helpers.ts';
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -46,7 +46,7 @@ describe('RedisDeduplicator', () => {
 });
 
 // Database 1, so the session store tests cannot interfere.
-const url = process.env.REDIS_URL && redisDatabaseUrl(process.env.REDIS_URL, 1);
+const url = testRedisUrl(1);
 
 describe.skipIf(!url)('RedisDeduplicator (integration)', () => {
     let redis: RedisConnection;

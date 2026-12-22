@@ -21,9 +21,19 @@ npm run dev             # run against WhatsApp Web, with auto-reload
 
 ```bash
 npm run check           # lint, format check, typecheck and tests
-npm run test:coverage   # with REDIS_URL and DATABASE_URL set, applies the CI thresholds
+npm run test:coverage   # with TEST_REDIS_URL and TEST_DATABASE_URL set, applies the CI thresholds
 npm run build
 ```
+
+The integration suites only read `TEST_REDIS_URL` and `TEST_DATABASE_URL`, never the bot's own variables, and the database name must contain `test`. Each Postgres suite works in a schema of its own, dropped at the end. For example:
+
+```bash
+TEST_REDIS_URL=redis://127.0.0.1:6379 \
+TEST_DATABASE_URL=postgres://bot:bot@127.0.0.1:5432/bot_test \
+npm run test:coverage
+```
+
+In CI the run fails if either variable is missing, so the integration tests can never be skipped silently.
 
 CI runs the same steps, plus a production dependency audit, CodeQL and Gitleaks, and a Docker build that Trivy scans and CI boots to probe `/health` and run the demo.
 

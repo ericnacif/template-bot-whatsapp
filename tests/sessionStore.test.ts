@@ -3,12 +3,12 @@ import type { SessionStore } from '../src/domain/types.ts';
 import { connectRedis } from '../src/utils/redisConnection.ts';
 import { RedisSessionStore } from '../src/utils/redisSessionStore.ts';
 import { createSessionStore, InMemorySessionStore } from '../src/utils/sessionStore.ts';
-import { redisDatabaseUrl } from './helpers.ts';
+import { testRedisUrl } from './helpers.ts';
 
 const HOUR = 60 * 60_000;
 
 // Database 3 with unique contact ids, so nothing needs flushing and runs cannot collide.
-const redisUrl = process.env.REDIS_URL && redisDatabaseUrl(process.env.REDIS_URL, 3);
+const redisUrl = testRedisUrl(3);
 const redis = redisUrl
     ? connectRedis(redisUrl, { keyPrefix: `test:${String(process.pid)}:` })
     : undefined;

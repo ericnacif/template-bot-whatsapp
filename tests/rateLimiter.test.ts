@@ -6,7 +6,7 @@ import {
 } from '../src/middlewares/rateLimiter.ts';
 import type { RedisConnection } from '../src/utils/redisConnection.ts';
 import { connectRedis } from '../src/utils/redisConnection.ts';
-import { redisDatabaseUrl, unreachableRedisUrl } from './helpers.ts';
+import { testRedisUrl, unreachableRedisUrl } from './helpers.ts';
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -111,7 +111,7 @@ describe('RedisRateLimiter', () => {
 });
 
 // Database 2, so the session store tests cannot interfere.
-const url = process.env.REDIS_URL && redisDatabaseUrl(process.env.REDIS_URL, 2);
+const url = testRedisUrl(2);
 
 describe.skipIf(!url)('RedisRateLimiter (integration)', () => {
     let redis: RedisConnection;

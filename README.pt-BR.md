@@ -372,7 +372,7 @@ scrape_configs:
 
 ## Qualidade
 
-O badge de cobertura é publicado pela CI a partir da `main`. Na CI, com Redis e PostgreSQL de verdade, o build falha abaixo de 94% dos statements, 88% dos branches, 92% das funções ou 95% das linhas. Os drivers Redis e PostgreSQL entram na conta; sem `REDIS_URL` e `DATABASE_URL`, os testes de integração são pulados e o piso local é menor.
+O badge de cobertura é publicado pela CI a partir da `main`. Na CI, com Redis e PostgreSQL de verdade, o build falha abaixo de 94% dos statements, 88% dos branches, 92% das funções ou 95% das linhas. Os drivers Redis e PostgreSQL entram na conta; sem `TEST_REDIS_URL` e `TEST_DATABASE_URL`, os testes de integração são pulados e o piso local é menor (a CI se recusa a rodar sem elas).
 
 Cada pull request roda:
 

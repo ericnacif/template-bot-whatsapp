@@ -6,9 +6,10 @@ import pg from 'pg';
 import { runMigrations } from '../src/database/migrate.ts';
 import type { Lead } from '../src/domain/types.ts';
 import { PostgresLeadStore } from '../src/utils/postgresLeadStore.ts';
+import { createTestSchema, testDatabaseUrl } from './helpers.ts';
 
-// Integration test: runs when DATABASE_URL points to a disposable database (CI starts one).
-const connectionString = process.env.DATABASE_URL;
+// Integration test: runs when TEST_DATABASE_URL points to a disposable database (CI starts one).
+const connectionString = testDatabaseUrl();
 
 function lead(id: string, createdAt: string, extra: Partial<Lead> = {}): Lead {
     return {
@@ -23,12 +24,15 @@ function lead(id: string, createdAt: string, extra: Partial<Lead> = {}): Lead {
 }
 
 describe.skipIf(!connectionString)('PostgresLeadStore (integration)', () => {
-    const admin = new pg.Pool({ connectionString });
+    const bootstrap = new pg.Pool({ connectionString });
+    let schema: Awaited<ReturnType<typeof createTestSchema>>;
+    let admin: pg.Pool;
     let store: PostgresLeadStore;
 
     beforeAll(async () => {
-        await admin.query('DROP TABLE IF EXISTS leads, schema_migrations');
-        store = new PostgresLeadStore({ connectionString: connectionString ?? '' });
+        schema = await createTestSchema(connectionString ?? '', bootstrap);
+        admin = new pg.Pool({ connectionString: schema.url });
+        store = new PostgresLeadStore({ connectionString: schema.url });
     });
 
     beforeEach(async () => {
@@ -39,6 +43,8 @@ describe.skipIf(!connectionString)('PostgresLeadStore (integration)', () => {
     afterAll(async () => {
         await store.close();
         await admin.end();
+        await schema.drop();
+        await bootstrap.end();
     });
 
     it('creates the table through migrations and records the applied version', async () => {
@@ -88,6 +94,19 @@ describe.skipIf(!connectionString)('PostgresLeadStore (integration)', () => {
             );
             const { rows } = await admin.query("SELECT to_regclass('broken_probe') AS name");
             expect(rows[0]).toEqual({ name: null });
+            const recorded = await admin.query(
+                "SELECT 1 FROM schema_migrations WHERE version = '0001_broken'",
+            );
+            expect(recorded.rowCount).toBe(0);
+
+            // Once fixed, the same file applies on the next start.
+            await fs.writeFile(
+                path.join(directory, '0001_broken.sql'),
+                'CREATE TABLE broken_probe (id int);',
+            );
+            expect(await runMigrations(admin, directory)).toEqual(['0001_broken']);
+            await admin.query('DROP TABLE broken_probe');
+            await admin.query("DELETE FROM schema_migrations WHERE version = '0001_broken'");
         } finally {
             await fs.rm(directory, { recursive: true, force: true });
         }
