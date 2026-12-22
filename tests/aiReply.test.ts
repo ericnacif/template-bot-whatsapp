@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAiProvider } from '../src/ai/index.ts';
-import { ClaudeAiProvider } from '../src/ai/claudeProvider.ts';
+import { ClaudeAiProvider, markTruncated } from '../src/ai/claudeProvider.ts';
 import type { AiProvider, AiReplyRequest } from '../src/ai/provider.ts';
 import { AiUnavailableError } from '../src/ai/provider.ts';
 import { validateFlow } from '../src/config/flowLoader.ts';
@@ -235,6 +235,40 @@ describe('ClaudeAiProvider', () => {
         ).rejects.toBeInstanceOf(AiUnavailableError);
     });
 
+    it('marks an answer cut at the token limit', async () => {
+        const cut =
+            'Temos café da manhã incluso e estacionamento gratuito no local. O check-out vai at';
+        const { ai } = provider(() => message([{ type: 'text', text: cut }], 'max_tokens'));
+
+        await expect(ai.reply({ instructions: 'x', question: 'y' })).resolves.toBe(
+            'Temos café da manhã incluso e estacionamento gratuito no local. …',
+        );
+        expect(markTruncated('sem pontuação nenhuma aqui')).toBe('sem pontuação nenhuma aqui …');
+    });
+
+    it('gives up once AI_TIMEOUT_SECONDS passes, retries included', async () => {
+        const hang = vi.fn(
+            (_url: string | URL | Request, init?: RequestInit) =>
+                new Promise<Response>((_resolve, reject) => {
+                    init?.signal?.addEventListener('abort', () => {
+                        reject(init.signal?.reason as Error);
+                    });
+                }),
+        );
+        const ai = new ClaudeAiProvider({
+            apiKey: 'test-key',
+            model: 'claude-opus-5-5',
+            timeoutMs: 300,
+            fetch: hang,
+        });
+
+        const started = Date.now();
+        await expect(ai.reply({ instructions: 'x', question: 'y' })).rejects.toBeInstanceOf(
+            AiUnavailableError,
+        );
+        expect(Date.now() - started).toBeLessThan(600);
+    });
+
     it('treats network failures as AI unavailable', async () => {
         const { ai } = provider(() => {
             throw new TypeError('fetch failed');
@@ -246,6 +280,11 @@ describe('ClaudeAiProvider', () => {
 });
 
 describe('createAiProvider', () => {
+    it('passes AI_TIMEOUT_SECONDS from the config to the provider', () => {
+        const ai = createAiProvider({ ai: { model: 'm', timeoutMs: 7000, apiKey: 'k' } });
+        expect(ai).toMatchObject({ timeoutMs: 7000 });
+    });
+
     it('turns AI off without a key and uses Claude with one', () => {
         const ai = { model: 'claude-opus-5-5', timeoutMs: 1000 };
         expect(createAiProvider({ ai: { ...ai, apiKey: undefined } })).toBeUndefined();

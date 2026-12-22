@@ -470,3 +470,37 @@ describe('configurableFlow — how answers are matched', () => {
         expect((await sessions.get(user)).handoffUntil).toBe(deadline);
     });
 });
+
+describe('configurableFlow — a failed session write after saving the lead', () => {
+    it('still confirms, and the next answer does not save the lead again', async () => {
+        const flowWithLead = validateFlow({
+            id: 'lead',
+            initialStep: 'name',
+            triggerWords: ['oi'],
+            nodes: {
+                name: { type: 'input', message: 'Nome?', field: 'name', next: 'save' },
+                save: { type: 'save_lead', message: 'Salvo.' },
+            },
+        });
+        const sessions = new InMemorySessionStore({ ttlMs: 60_000 });
+        const leads = new MemoryLeadStore();
+        const deps = { flow: flowWithLead, sessions, leads };
+        const user = '5511900000300@c.us';
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+        await configurableFlow(makeMessage('oi', user), deps);
+        const realSet = sessions.set.bind(sessions);
+        const set = vi
+            .spyOn(sessions, 'set')
+            .mockRejectedValueOnce(new Error('redis blip'))
+            .mockImplementation(realSet);
+
+        const answer = makeMessage('Ana', user);
+        await configurableFlow(answer, deps);
+        expect(set).toHaveBeenCalledOnce();
+        expect(answer.reply).toHaveBeenCalledWith('Salvo.');
+
+        await configurableFlow(makeMessage('Ana de novo', user), deps);
+        expect(leads.leads).toHaveLength(1);
+    });
+});

@@ -128,7 +128,12 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
             onLeadSaved?.(savedLead);
             session.step = 'idle';
             session.lead = {};
-            await sessions.set(message.from, session);
+            // The lead is saved: a failed session write must not tell the contact it failed,
+            // since they would answer again and the lead would be saved twice.
+            await sessions.set(message.from, session).catch(async (error: unknown) => {
+                logWarn('session_update_failed_after_lead', { error: errorMessage(error) });
+                await sessions.reset(message.from).catch(() => undefined);
+            });
             await message.reply(renderTemplate(node.message, { ...templateContext, savedLead }));
             return node.next ? enterNode(node.next, context) : undefined;
         }

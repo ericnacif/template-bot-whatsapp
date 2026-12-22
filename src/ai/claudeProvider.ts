@@ -19,6 +19,16 @@ function channelRules(handoffKeywords: readonly string[] = []): string {
 /** Enough for three short paragraphs; a longer answer is cut and marked as such. */
 const MAX_TOKENS = 800;
 
+/**
+ * An answer that hit the token limit stops mid-sentence. Keep it up to its last complete
+ * sentence, when that leaves most of it, and end with "…" so the contact sees it was cut.
+ */
+export function markTruncated(text: string): string {
+    const lastEnd = Math.max(...['.', '!', '?', '\n'].map((mark) => text.lastIndexOf(mark)));
+    const kept = lastEnd >= text.length / 2 ? text.slice(0, lastEnd + 1) : text;
+    return `${kept.trimEnd()} …`;
+}
+
 export interface ClaudeProviderOptions {
     apiKey: string;
     model: string;
@@ -37,29 +47,36 @@ export class ClaudeAiProvider implements AiProvider {
     readonly name = 'claude';
     private readonly client: Anthropic;
     private readonly model: string;
+    private readonly timeoutMs: number;
 
     constructor({ apiKey, model, timeoutMs, fetch }: ClaudeProviderOptions) {
         this.model = model;
+        this.timeoutMs = timeoutMs;
         this.client = new Anthropic({ apiKey, timeout: timeoutMs, maxRetries: 1, fetch });
     }
 
     async reply({ instructions, question, handoffKeywords }: AiReplyRequest): Promise<string> {
         let response: Anthropic.Beta.BetaMessage;
         try {
-            response = await this.client.beta.messages.create({
-                model: this.model,
-                max_tokens: MAX_TOKENS,
-                // Short customer service answers: little reasoning, less waiting and lower cost.
-                output_config: { effort: 'low' },
-                // If the model refuses on policy grounds, the API retries on a fallback model.
-                betas: ['server-side-fallback-2026-07-01'],
-                fallbacks: 'default',
-                system: [
-                    { type: 'text', text: channelRules(handoffKeywords) },
-                    { type: 'text', text: instructions },
-                ],
-                messages: [{ role: 'user', content: question }],
-            });
+            response = await this.client.beta.messages.create(
+                {
+                    model: this.model,
+                    max_tokens: MAX_TOKENS,
+                    // Short customer service answers: little reasoning, less waiting and lower cost.
+                    output_config: { effort: 'low' },
+                    // If the model refuses on policy grounds, the API retries on a fallback model.
+                    betas: ['server-side-fallback-2026-07-01'],
+                    fallbacks: 'default',
+                    system: [
+                        { type: 'text', text: channelRules(handoffKeywords) },
+                        { type: 'text', text: instructions },
+                    ],
+                    messages: [{ role: 'user', content: question }],
+                },
+                // One deadline for the whole answer, the SDK's retry included: the contact never
+                // waits longer than AI_TIMEOUT_SECONDS.
+                { signal: AbortSignal.timeout(this.timeoutMs) },
+            );
         } catch (error) {
             // Connection and timeout errors are APIErrors too, but without an HTTP status.
             if (error instanceof Anthropic.APIError && error.status !== undefined) {
@@ -83,6 +100,6 @@ export class ClaudeAiProvider implements AiProvider {
             .join('')
             .trim();
         if (text === '') throw new AiUnavailableError('The model returned an empty answer.');
-        return text;
+        return response.stop_reason === 'max_tokens' ? markTruncated(text) : text;
     }
 }
