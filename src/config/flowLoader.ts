@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Flow, FlowNode, MenuOption, NodeType } from '../flows/types.ts';
 import { NODE_TYPES } from '../flows/types.ts';
 import { errorMessage } from '../utils/errors.ts';
+import { normalized } from '../flows/normalize.ts';
 import { isKnownValidator, validators } from '../utils/inputValidators.ts';
 
 type JsonObject = Record<string, unknown>;
@@ -17,6 +18,14 @@ const MAX_LABEL_LENGTH = 24;
 function isReservedNodeId(nodeId: string, type: NodeType): boolean {
     return nodeId === 'idle' || (nodeId === 'human_handoff' && type !== 'handoff');
 }
+/**
+ * Lead fields are read back as `{{lead.<field>}}`, and placeholders only match letters, digits
+ * and `_`: a field such as `endereço` or `check-in` would be sent to the contact literally.
+ */
+const FIELD_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** Validators that only accept a date, so `date_after:<field>` can compare with that field. */
+const DATE_VALIDATOR = /^(date_br|future_date_br|date_after:.+)$/;
+
 /** Set by the bot on every lead; an input with one of these fields would overwrite them. */
 const RESERVED_LEAD_FIELDS = new Set(['id', 'flowId', 'contactId', 'createdAt']);
 
@@ -55,9 +64,15 @@ function isNodeType(value: unknown): value is NodeType {
     return typeof value === 'string' && (NODE_TYPES as readonly string[]).includes(value);
 }
 
+/**
+ * Every text the bot may send: Meta refuses an empty message, so a blank one would only reach
+ * the contact as the generic error.
+ */
 function optionalString(owner: string, key: string, value: unknown): string | undefined {
     if (value === undefined) return undefined;
-    if (typeof value !== 'string') throw new Error(`${owner}: "${key}" must be text.`);
+    if (typeof value !== 'string' || value.trim() === '') {
+        throw new Error(`${owner}: "${key}" must be non-empty text.`);
+    }
     return value;
 }
 
@@ -89,8 +104,8 @@ function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode
         throw new Error(`${owner}: "${nodeId}" is reserved by the engine; choose another id.`);
     }
     rejectUnknownKeys(owner, raw, NODE_KEYS[raw.type]);
-    if (typeof raw.message !== 'string') {
-        throw new Error(`${owner} needs a message (text).`);
+    if (typeof raw.message !== 'string' || raw.message.trim() === '') {
+        throw new Error(`${owner} needs a message (non-empty text).`);
     }
     const message = raw.message;
 
@@ -99,12 +114,21 @@ function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode
             if (!isObject(raw.options) || Object.keys(raw.options).length === 0) {
                 throw new Error(`${owner} is a menu and needs options.`);
             }
-            if (message.trim() === '') {
-                throw new Error(`${owner} is a menu and needs a non-empty message.`);
-            }
             const options: Record<string, MenuOption> = {};
             const labels = new Set<string>();
+            const answers = new Map<string, string>();
             for (const [key, option] of Object.entries(raw.options)) {
+                // Options are matched ignoring case and spacing, so "Sim" and "sim" are one.
+                const answer = normalized(key);
+                const clash = answers.get(answer);
+                if (answer === '' || clash !== undefined) {
+                    throw new Error(
+                        answer === ''
+                            ? `${owner}: an option needs a non-blank key.`
+                            : `${owner}: options "${clash ?? ''}" and "${key}" are the same answer once case and spaces are ignored.`,
+                    );
+                }
+                answers.set(answer, key);
                 if (isObject(option)) {
                     rejectUnknownKeys(`${owner}, option "${key}"`, option, ['next', 'label']);
                 }
@@ -143,6 +167,11 @@ function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode
         case 'input': {
             if (!isNonEmptyString(raw.field)) {
                 throw new Error(`Input node "${nodeId}" needs a field (string).`);
+            }
+            if (!FIELD_NAME.test(raw.field)) {
+                throw new Error(
+                    `Input node "${nodeId}": the field "${raw.field}" may only use letters without accents, digits and _ (for example "endereco" or "check_in"), so {{lead.${raw.field}}} works in messages.`,
+                );
             }
             if (RESERVED_LEAD_FIELDS.has(raw.field)) {
                 throw new Error(
@@ -196,6 +225,59 @@ function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode
                     raw.durationMinutes,
                 ),
             };
+    }
+}
+
+/** `date_after:<field>` must name a field that an input node fills with a date. */
+function checkDateReferences(nodes: Record<string, FlowNode>): void {
+    const dateFields = new Set<string>();
+    for (const node of Object.values(nodes)) {
+        if (
+            node.type === 'input' &&
+            node.validator !== undefined &&
+            DATE_VALIDATOR.test(node.validator)
+        ) {
+            dateFields.add(node.field);
+        }
+    }
+    for (const [nodeId, node] of Object.entries(nodes)) {
+        if (node.type !== 'input' || !node.validator?.startsWith('date_after:')) continue;
+        const field = node.validator.slice('date_after:'.length);
+        if (!dateFields.has(field) || field === node.field) {
+            throw new Error(
+                `Node "${nodeId}": "${node.validator}" needs another input node whose field "${field}" holds a date (date_br, future_date_br or date_after).`,
+            );
+        }
+    }
+}
+
+/**
+ * `message` and `save_lead` nodes move on without waiting for the contact. A loop made only of
+ * them would send messages until the engine's safety stop; refuse it here instead.
+ */
+function checkLoops(nodes: Record<string, FlowNode>): void {
+    const nextOf = (nodeId: string): string | undefined => {
+        const node = nodes[nodeId];
+        return node?.type === 'message' || node?.type === 'save_lead' ? node.next : undefined;
+    };
+    const cleared = new Set<string>();
+    for (const start of Object.keys(nodes)) {
+        const path: string[] = [];
+        for (
+            let current: string | undefined = start;
+            current !== undefined;
+            current = nextOf(current)
+        ) {
+            if (cleared.has(current)) break;
+            const repeat = path.indexOf(current);
+            if (repeat !== -1) {
+                throw new Error(
+                    `The nodes ${[...path.slice(repeat), current].map((id) => `"${id}"`).join(' → ')} form a loop that never waits for the contact.`,
+                );
+            }
+            path.push(current);
+        }
+        for (const nodeId of path) cleared.add(nodeId);
     }
 }
 
@@ -270,6 +352,13 @@ export function validateFlow(raw: unknown): Flow {
     for (const [nodeId, node] of Object.entries(raw.nodes)) {
         nodes[nodeId] = parseNode(nodeId, node, nodeIds);
     }
+    if (handoff?.node !== undefined && nodes[handoff.node]?.type !== 'handoff') {
+        throw new Error(
+            `The handoff points to "${handoff.node}", which is not a handoff node; the keywords must lead to a person.`,
+        );
+    }
+    checkDateReferences(nodes);
+    checkLoops(nodes);
 
     return {
         id: raw.id,

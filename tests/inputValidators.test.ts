@@ -23,6 +23,8 @@ describe('validateInput', () => {
         expect(validateInput('contato@exemplo.com', 'email')).toBe(true);
         expect(validateInput('ana.souza@exemplo', 'email')).toBe(false);
         expect(validateInput('ana exemplo.com', 'email')).toBe(false);
+        expect(validateInput('ana souza@exemplo.com', 'email')).toBe(false);
+        expect(validateInput('ana@exem plo.com', 'email')).toBe(false);
         expect(validateInput('@exemplo.com', 'email')).toBe(false);
         expect(validateInput('ana@@exemplo.com', 'email')).toBe(false);
     });

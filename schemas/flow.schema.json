@@ -16,6 +16,7 @@
         },
         "name": {
             "type": "string",
+            "pattern": "\\S",
             "description": "Display name, available as `{{ flow.name }}`."
         },
         "initialStep": {
@@ -28,17 +29,17 @@
             "items": {
                 "type": "string"
             },
-            "description": "Words that restart the flow, compared case-insensitively."
+            "description": "Words that restart the flow, compared ignoring case, extra spaces and Unicode form."
         },
         "messages": {
             "type": "object",
             "properties": {
                 "noContext": {
-                    "type": "string",
+                    "$ref": "#/$defs/text",
                     "description": "Reply when a message matches no node."
                 },
                 "unsupported": {
-                    "type": "string",
+                    "$ref": "#/$defs/text",
                     "description": "Reply to images, audio and other messages the bot cannot read."
                 }
             },
@@ -50,7 +51,7 @@
                 "node": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "`handoff` node entered by the keywords below."
+                    "description": "`handoff` node entered by the keywords below (the loader checks it is a handoff node)."
                 },
                 "keywords": {
                     "type": "array",
@@ -63,8 +64,16 @@
                 }
             },
             "additionalProperties": false,
-            "dependentRequired": {
-                "keywords": ["node"]
+            "if": {
+                "properties": {
+                    "keywords": {
+                        "minItems": 1
+                    }
+                },
+                "required": ["keywords"]
+            },
+            "then": {
+                "required": ["node"]
             }
         },
         "nodes": {
@@ -101,7 +110,8 @@
         },
         "message": {
             "type": "string",
-            "description": "Text sent when the node is entered. Accepts `{{ lead.field }}` placeholders."
+            "pattern": "\\S",
+            "description": "Text sent when the node is entered (not blank). Accepts `{{ lead.field }}` placeholders."
         },
         "node": {
             "type": "object",
@@ -129,7 +139,7 @@
                             "options": {
                                 "type": "object",
                                 "minProperties": 1,
-                                "description": "What the contact types (e.g. `1`) mapped to the next node.",
+                                "description": "What the contact types (e.g. `1` or `sim`) mapped to the next node. Matched ignoring case, extra spaces and Unicode form, so two keys may not differ only in those.",
                                 "additionalProperties": {
                                     "type": "object",
                                     "required": ["next"],
@@ -141,14 +151,18 @@
                                             "type": "string",
                                             "minLength": 1,
                                             "maxLength": 24,
-                                            "description": "Title of the tappable button or list row. When every option has one, the Cloud API shows the menu as buttons (up to 3 options of 20 characters) or a list (up to 10)."
+                                            "description": "Title of the tappable button or list row. When every option has one, the Cloud API shows the menu as buttons (up to 3 options of 20 characters) or a list (up to 10). No leading or trailing spaces, and no two options with the same label.",
+                                            "pattern": "^\\S(.*\\S)?$"
                                         }
                                     },
                                     "additionalProperties": false
+                                },
+                                "propertyNames": {
+                                    "pattern": "\\S"
                                 }
                             },
                             "invalidMessage": {
-                                "type": "string"
+                                "$ref": "#/$defs/text"
                             }
                         }
                     }
@@ -167,16 +181,17 @@
                             "field": {
                                 "type": "string",
                                 "minLength": 1,
-                                "description": "Lead field that stores the answer. `id`, `flowId`, `contactId` and `createdAt` are set by the bot.",
+                                "description": "Lead field that stores the answer: letters without accents, digits and `_`, so `{{ lead.field }}` can read it. `id`, `flowId`, `contactId` and `createdAt` are set by the bot.",
                                 "not": {
                                     "enum": ["id", "flowId", "contactId", "createdAt"]
-                                }
+                                },
+                                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
                             },
                             "next": {
                                 "$ref": "#/$defs/nodeId"
                             },
                             "validator": {
-                                "description": "`non_empty` when omitted. `positive_integer` accepts 1 to 9999, `max:<n>` 1 to n, `date_br` any real DD/MM/YYYY date, `future_date_br` today or later, `email` an address with a dotted domain, `phone_br` a Brazilian number with 10 or 11 digits (spaces, dashes, parentheses and +55 allowed), `date_after:<field>` a date after the one stored in that lead field.",
+                                "description": "`non_empty` when omitted. `positive_integer` accepts 1 to 9999, `max:<n>` 1 to n, `date_br` any real DD/MM/YYYY date, `future_date_br` today or later, `email` an address with a dotted domain, `phone_br` a Brazilian number with 10 or 11 digits (spaces, dashes, parentheses and +55 allowed), `date_after:<field>` a date after the one stored in that lead field. `date_after` must name another input field that holds a date.",
                                 "anyOf": [
                                     {
                                         "enum": [
@@ -199,7 +214,7 @@
                                 ]
                             },
                             "invalidMessage": {
-                                "type": "string"
+                                "$ref": "#/$defs/text"
                             }
                         }
                     }
@@ -256,13 +271,18 @@
                                 "$ref": "#/$defs/nodeId"
                             },
                             "fallbackMessage": {
-                                "type": "string"
+                                "$ref": "#/$defs/text"
                             }
                         }
                     }
                 }
             ],
             "unevaluatedProperties": false
+        },
+        "text": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "Text the bot sends; blank text is refused, since Meta rejects empty messages."
         }
     },
     "additionalProperties": false

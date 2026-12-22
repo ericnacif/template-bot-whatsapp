@@ -4,8 +4,10 @@ services:
         restart: unless-stopped
         stdin_open: true
         tty: true
+        # Optional, so `docker compose up redis postgres` works before a .env exists.
         env_file:
-            - .env
+            - path: .env
+              required: false
         environment:
             SESSION_DRIVER: redis
             REDIS_URL: redis://redis:6379

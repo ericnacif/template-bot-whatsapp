@@ -85,3 +85,26 @@ describe('loadConfig', () => {
         expect(config.metrics.token).toBe('m'.repeat(24));
     });
 });
+
+describe('CLOUD_API_WEBHOOK_PATH', () => {
+    it('accepts a URL path and defaults to /webhook', () => {
+        expect(loadConfig({}).cloud.webhookPath).toBe('/webhook');
+        expect(loadConfig({ CLOUD_API_WEBHOOK_PATH: '/meta/webhook-1' }).cloud.webhookPath).toBe(
+            '/meta/webhook-1',
+        );
+    });
+
+    it('refuses a path without the leading slash, which no request would ever match', () => {
+        expect(() => loadConfig({ CLOUD_API_WEBHOOK_PATH: 'webhook' })).toThrow(
+            'must be a URL path starting with "/"',
+        );
+    });
+
+    it("refuses a path that would hide one of the bot's own routes", () => {
+        for (const path of ['/metrics', '/admin', '/health']) {
+            expect(() => loadConfig({ CLOUD_API_WEBHOOK_PATH: path })).toThrow(
+                'which the bot already serves',
+            );
+        }
+    });
+});

@@ -45,13 +45,13 @@ npm run simulate:pousada
 
 Type, in order: `oi`, `2`, a name, a check-in date, a check-out date and the number of guests. Type `falar com atendente` to show the handoff and `/sair` to quit. The demo conversation is in Portuguese, like the guesthouse's customers.
 
-- [32-second video](demo-pousada.mp4)
+- [33-second video](demo-pousada.mp4)
 - [Screenshot](demo-pousada.png)
 - Flow file: [`examples/pousada/flow.json`](../examples/pousada/flow.json)
 
 ## Technical evidence
 
-In version 3.0.0 (measured on 2026-12-22), the suite has 269 tests in 31 files, including integration tests against real Redis and PostgreSQL and the admin panel's script running in a DOM, with 98.1% line, 96.5% statement, 91.1% branch and 95.4% function coverage. CI fails below 95/90/94/97 (statements, branches, functions, lines), refuses to run without the test databases, runs type-aware linting, typechecking, the build and a production dependency audit, scans the code with CodeQL, the history with Gitleaks and the image with Trivy, and boots the Docker image to probe `/health` and run the demo.
+After the third review round (measured on 2026-12-22), the suite has 343 tests in 32 files, including integration tests against real Redis and PostgreSQL and the admin panel's script running in a DOM, with 97.9% line, 96.3% statement, 91.4% branch and 95.6% function coverage. CI fails below 95/90/94/97 (statements, branches, functions, lines), refuses to run without the test databases, runs type-aware linting, typechecking, the build and a production dependency audit, scans the code with CodeQL, the history with Gitleaks and the image with Trivy, and boots the Docker image to probe `/health`, start Chromium and run the demo, and brings up Compose with `.env.example` until the QR code appears.
 
 Architecture decisions are recorded as [ADRs](adr/README.md):
 

@@ -25,7 +25,7 @@ npm run test:coverage   # with TEST_REDIS_URL and TEST_DATABASE_URL set, applies
 npm run build
 ```
 
-The integration suites only read `TEST_REDIS_URL` and `TEST_DATABASE_URL`, never the bot's own variables, and the database name must contain `test`. Each Postgres suite works in a schema of its own, dropped at the end. For example:
+The integration suites only read `TEST_REDIS_URL` and `TEST_DATABASE_URL`, never the bot's own variables, and the database name must contain `test`. Each Postgres suite works in a schema of its own, dropped at the end. The Redis suites use databases 10 to 15 with a key prefix of their own and only delete their own keys, so the bot's data in database 0 is never touched. To start disposable databases from the same images as Compose, run `docker compose -f docker-compose.yml -f .github/compose.ci.yml up -d --wait redis postgres`. For example:
 
 ```bash
 TEST_REDIS_URL=redis://127.0.0.1:6379 \
@@ -35,7 +35,7 @@ npm run test:coverage
 
 In CI the run fails if either variable is missing, so the integration tests can never be skipped silently.
 
-CI runs the same steps, plus a production dependency audit, CodeQL and Gitleaks, and a Docker build that Trivy scans and CI boots to probe `/health` and run the demo.
+CI runs the same steps, plus a production dependency audit, CodeQL and Gitleaks, and a Docker build that Trivy scans and CI boots to probe `/health`, start Chromium, run the demo and bring up Compose with `.env.example` until the QR code appears.
 
 ## Conventions
 

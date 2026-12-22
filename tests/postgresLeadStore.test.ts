@@ -81,6 +81,67 @@ describe.skipIf(!connectionString)('PostgresLeadStore (integration)', () => {
         ]);
     });
 
+    it('breaks ties on the same instant by id, newest id first', async () => {
+        const at = '2026-12-22T09:00:00.000Z';
+        const first = lead('00000000-0000-4000-8000-00000000000a', at);
+        const second = lead('00000000-0000-4000-8000-00000000000b', at);
+        await store.save(first);
+        await store.save(second);
+
+        expect((await store.list({ limit: 2 })).map((item) => item.id)).toEqual([
+            second.id,
+            first.id,
+        ]);
+    });
+
+    it('tries the migrations again on the next call after a failure', async () => {
+        const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bot-migrations-'));
+        const file = path.join(directory, '0001_retry_probe.sql');
+        await fs.writeFile(file, 'SELECT * FROM missing_table;');
+        const retrying = new PostgresLeadStore({
+            connectionString: schema.url,
+            migrationsDir: directory,
+        });
+        try {
+            await expect(retrying.init()).rejects.toThrow('Migration 0001_retry_probe.sql failed');
+            await fs.writeFile(file, 'SELECT 1;');
+            await expect(retrying.init()).resolves.toBeUndefined();
+        } finally {
+            await retrying.close();
+            await admin.query("DELETE FROM schema_migrations WHERE version = '0001_retry_probe'");
+            await fs.rm(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('keeps NUL and unpaired surrogates from making every save fail', async () => {
+        const odd = lead('00000000-0000-4000-8000-000000000009', '2026-12-22T11:00:00.000Z', {
+            name: 'Ana\u0000 Souza',
+            notes: 'x\uD800y',
+        });
+
+        await store.save(odd);
+
+        const [saved] = await store.list({ limit: 1 });
+        expect(saved).toMatchObject({ name: 'Ana Souza', notes: 'x\uFFFDy' });
+    });
+
+    it('runs migrations without the query timeout of the lead queries', async () => {
+        const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bot-migrations-'));
+        await fs.writeFile(path.join(directory, '0001_slow.sql'), 'SELECT pg_sleep(0.5);');
+        const slow = new PostgresLeadStore({
+            connectionString: schema.url,
+            migrationsDir: directory,
+            queryTimeoutMs: 100,
+        });
+        try {
+            await expect(slow.init()).resolves.toBeUndefined();
+        } finally {
+            await slow.close();
+            await admin.query("DELETE FROM schema_migrations WHERE version = '0001_slow'");
+            await fs.rm(directory, { recursive: true, force: true });
+        }
+    });
+
     it('rolls back a failing migration and does not record it', async () => {
         const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bot-migrations-'));
         await fs.writeFile(

@@ -2,7 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { once } from 'node:events';
 import net from 'node:net';
 import type { AddressInfo } from 'node:net';
-import { closeHttpServer, startHttpServer } from '../src/http/server.ts';
+import { Readable } from 'node:stream';
+import type http from 'node:http';
+import {
+    BusyError,
+    ByteBudget,
+    closeHttpServer,
+    PayloadTooLargeError,
+    readBody,
+    startHttpServer,
+} from '../src/http/server.ts';
 
 describe('health server', () => {
     it('separates liveness from WhatsApp readiness', async () => {
@@ -130,5 +139,38 @@ describe('health server', () => {
         } finally {
             await closeHttpServer(server);
         }
+    });
+});
+
+describe('readBody', () => {
+    const request = (chunks: string[], headers: Record<string, string> = {}) =>
+        Object.assign(Readable.from(chunks.map((chunk) => Buffer.from(chunk))), {
+            headers,
+        }) as unknown as http.IncomingMessage;
+
+    it('refuses a declared Content-Length over the limit without reading', async () => {
+        await expect(
+            readBody(request(['x'], { 'content-length': '11' }), 10),
+        ).rejects.toBeInstanceOf(PayloadTooLargeError);
+    });
+
+    it('shares a memory budget between bodies and gives the bytes back afterwards', async () => {
+        const budget = new ByteBudget(8);
+        expect(budget.take(5)).toBe(true);
+
+        await expect(readBody(request(['abcd']), 100, budget)).rejects.toBeInstanceOf(BusyError);
+        expect(budget.usedBytes).toBe(5);
+
+        budget.give(5);
+        const body = await readBody(request(['abc', 'def']), 100, budget);
+        expect(body.toString()).toBe('abcdef');
+        expect(budget.usedBytes).toBe(0);
+    });
+
+    it('limits how long a client may take to send its request', () => {
+        const server = startHttpServer({ port: 0, host: '127.0.0.1' });
+        expect(server.headersTimeout).toBe(10_000);
+        expect(server.requestTimeout).toBe(30_000);
+        server.close();
     });
 });

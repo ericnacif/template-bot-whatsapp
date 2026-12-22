@@ -21,7 +21,7 @@ export const MESSAGES = {
 export function flowMessages(triggerWord: string | undefined) {
     const restart = triggerWord ? ` Para ver o menu, digite *${triggerWord}*.` : '';
     return {
-        invalidOption: `⚠️ Opção inválida.\n\nPor favor, digite apenas o *número* da opção desejada.${restart}`,
+        invalidOption: `⚠️ Opção inválida.\n\nPor favor, responda com uma das opções do menu.${restart}`,
         noContext: triggerWord
             ? `👋 Olá! Para começar, digite *${triggerWord}*.`
             : `👋 Olá! No momento não há nenhum atendimento automático disponível por aqui.`,

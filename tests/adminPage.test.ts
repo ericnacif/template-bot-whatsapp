@@ -119,4 +119,15 @@ describe('admin panel page', () => {
         expect(text('login-error')).toContain('Token inválido');
         expect(sessionStorage.getItem('bot-admin-token')).toBeNull();
     });
+
+    it('explains a server error on the login card instead of showing a blank page', async () => {
+        sessionStorage.setItem('bot-admin-token', 'certo');
+        await openPanel({ '/api/': json({ status: 'error' }, 500) });
+
+        await vi.waitFor(() => {
+            expect(document.getElementById('login')?.hidden).toBe(false);
+        });
+        expect(text('login-error')).toContain('Não consegui carregar os dados (HTTP 500)');
+        expect(sessionStorage.getItem('bot-admin-token')).toBe('certo');
+    });
 });

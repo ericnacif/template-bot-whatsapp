@@ -17,6 +17,28 @@ export interface PostgresLeadStoreOptions {
     connectionString: string;
     /** SQL migrations folder, relative to the working directory. */
     migrationsDir?: string;
+    /** Longest wait for a lead query. Migrations are not limited by it. */
+    queryTimeoutMs?: number;
+}
+
+/** Timeouts of the lead queries (README, "Leads in PostgreSQL"). */
+export const POSTGRES_TIMEOUTS = {
+    connectionMs: 5000,
+    queryMs: 10_000,
+    idleMs: 30_000,
+} as const;
+
+/**
+ * jsonb refuses `\u0000` and unpaired surrogates, so one such character in an answer would make
+ * every retry of the save fail. They carry no meaning in a lead: drop NUL, replace the rest.
+ */
+function jsonSafe(data: LeadData): LeadData {
+    return Object.fromEntries(
+        Object.entries(data).map(([key, value]) => [
+            key,
+            value.replaceAll('\u0000', '').toWellFormed(),
+        ]),
+    );
 }
 
 /**
@@ -27,18 +49,24 @@ export interface PostgresLeadStoreOptions {
  */
 export class PostgresLeadStore implements LeadStore {
     private readonly pool: pg.Pool;
+    private readonly connectionString: string;
     private readonly migrationsDir: string;
     private ready: Promise<void> | null = null;
 
-    constructor({ connectionString, migrationsDir = 'migrations' }: PostgresLeadStoreOptions) {
+    constructor({
+        connectionString,
+        migrationsDir = 'migrations',
+        queryTimeoutMs = POSTGRES_TIMEOUTS.queryMs,
+    }: PostgresLeadStoreOptions) {
+        this.connectionString = connectionString;
         this.migrationsDir = path.resolve(process.cwd(), migrationsDir);
         this.pool = new pg.Pool({
             connectionString,
             max: 5,
             // Without limits, an unreachable database would hold the contact's queue forever.
-            connectionTimeoutMillis: 5000,
-            query_timeout: 10_000,
-            idleTimeoutMillis: 30_000,
+            connectionTimeoutMillis: POSTGRES_TIMEOUTS.connectionMs,
+            query_timeout: queryTimeoutMs,
+            idleTimeoutMillis: POSTGRES_TIMEOUTS.idleMs,
         });
         this.pool.on('error', (error) =>
             logError('postgres_pool_error', { error: errorMessage(error) }),
@@ -47,7 +75,7 @@ export class PostgresLeadStore implements LeadStore {
 
     /** Applies pending migrations. If that fails, the next call tries again. */
     init(): Promise<void> {
-        this.ready ??= runMigrations(this.pool, this.migrationsDir).then(
+        this.ready ??= this.migrate().then(
             () => undefined,
             (error: unknown) => {
                 this.ready = null;
@@ -57,13 +85,34 @@ export class PostgresLeadStore implements LeadStore {
         return this.ready;
     }
 
+    /**
+     * Migrations get a connection of their own, without the pool's 10-second query timeout: a
+     * schema change on a large table, or a wait for another instance's migration lock, may take
+     * longer, and a timeout would roll it back on every start.
+     */
+    private async migrate(): Promise<void> {
+        const pool = new pg.Pool({
+            connectionString: this.connectionString,
+            max: 1,
+            connectionTimeoutMillis: POSTGRES_TIMEOUTS.connectionMs,
+        });
+        pool.on('error', (error) =>
+            logError('postgres_pool_error', { error: errorMessage(error) }),
+        );
+        try {
+            await runMigrations(pool, this.migrationsDir);
+        } finally {
+            await pool.end();
+        }
+    }
+
     async save(lead: Lead): Promise<Lead> {
         await this.init();
         const { id, flowId, contactId, createdAt, ...data } = lead;
         await this.pool.query(
             `INSERT INTO leads (id, flow_id, contact_id, data, created_at)
              VALUES ($1, $2, $3, $4, $5)`,
-            [id, flowId, contactId, data, createdAt],
+            [id, flowId, contactId, jsonSafe(data), createdAt],
         );
         return lead;
     }

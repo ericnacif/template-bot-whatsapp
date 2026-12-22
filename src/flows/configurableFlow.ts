@@ -6,6 +6,7 @@ import { errorMessage } from '../utils/errors.ts';
 import { validateInput } from '../utils/inputValidators.ts';
 import { flowMessages, MESSAGES } from '../utils/messages.ts';
 import { renderTemplate } from '../utils/template.ts';
+import { normalized } from './normalize.ts';
 import type { AiReplyNode, Flow } from './types.ts';
 
 export const DEFAULT_HANDOFF_MINUTES = 60;
@@ -39,8 +40,24 @@ interface FlowContext {
     depth: number;
 }
 
-function normalized(value: string): string {
-    return value.trim().toLowerCase();
+/**
+ * Options in the order buttons show them. JavaScript lists number-like keys in ascending order,
+ * whatever the order in the JSON, so a "0 - Voltar" written last would come first; by the usual
+ * convention 0 (back or exit) goes last, after the other numbers.
+ */
+export function optionOrder<T>(options: Record<string, T>): [string, T][] {
+    const entries = Object.entries(options);
+    const zero = entries.filter(([id]) => id === '0');
+    return zero.length > 0 && entries.length > 1
+        ? [...entries.filter(([id]) => id !== '0'), ...zero]
+        : entries;
+}
+
+/** The menu option the contact picked: its exact key, or the one equal once normalized. */
+function pickOption<T>(options: Record<string, T>, body: string, input: string): T | undefined {
+    if (Object.hasOwn(options, body)) return options[body];
+    const key = Object.keys(options).find((candidate) => normalized(candidate) === input);
+    return key === undefined ? undefined : options[key];
 }
 
 function assertNever(value: never): never {
@@ -124,7 +141,12 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
             onLeadSaved?.(savedLead);
             session.step = 'idle';
             session.lead = {};
-            await sessions.set(message.from, session);
+            // The lead is saved: a failed session write must not tell the contact it failed,
+            // since they would answer again and the lead would be saved twice.
+            await sessions.set(message.from, session).catch(async (error: unknown) => {
+                logWarn('session_update_failed_after_lead', { error: errorMessage(error) });
+                await sessions.reset(message.from).catch(() => undefined);
+            });
             await message.reply(renderTemplate(node.message, { ...templateContext, savedLead }));
             return node.next ? enterNode(node.next, context) : undefined;
         }
@@ -141,7 +163,7 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
             session.step = nodeId;
             await sessions.set(message.from, session);
             const text = renderTemplate(node.message, templateContext);
-            const choices = Object.entries(node.options).map(([id, option]) =>
+            const choices = optionOrder(node.options).map(([id, option]) =>
                 option.label === undefined ? undefined : { id, title: option.label },
             );
             if (message.replyMenu && choices.every((choice) => choice !== undefined)) {
@@ -168,7 +190,8 @@ export async function configurableFlow(
     message: IncomingMessage,
     { flow, sessions, leads, now = () => Date.now(), onLeadSaved, ai }: FlowDependencies,
 ): Promise<unknown> {
-    const body = message.body.trim();
+    // NUL and unpaired surrogates mean nothing to a person, and jsonb refuses them.
+    const body = message.body.replaceAll('\u0000', '').toWellFormed().trim();
     const input = normalized(body);
     const session = await sessions.get(message.from);
     const context: FlowContext = {
@@ -191,13 +214,20 @@ export async function configurableFlow(
         return enterNode(flow.initialStep, context);
     }
 
+    // A person is on it: stay silent, also when the contact types the handoff keyword again,
+    // which would otherwise repeat the handoff message and push the deadline back.
+    const handoffActive =
+        session.step === 'human_handoff' &&
+        session.handoffUntil !== undefined &&
+        session.handoffUntil > now();
+    if (handoffActive) return undefined;
+
     const handoffNode = flow.handoff?.node;
     if (handoffNode && (flow.handoff?.keywords ?? []).map(normalized).includes(input)) {
         return enterNode(handoffNode, context);
     }
 
     if (session.step === 'human_handoff') {
-        if (session.handoffUntil && session.handoffUntil > now()) return undefined;
         session.step = 'idle';
         delete session.handoffUntil;
         await sessions.set(message.from, session);
@@ -211,7 +241,7 @@ export async function configurableFlow(
     const node = flow.nodes[session.step];
 
     if (node?.type === 'menu') {
-        const option = Object.hasOwn(node.options, body) ? node.options[body] : undefined;
+        const option = pickOption(node.options, body, input);
         if (!option) return message.reply(node.invalidMessage ?? defaults.invalidOption);
         return enterNode(option.next, context);
     }

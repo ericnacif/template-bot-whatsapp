@@ -170,10 +170,10 @@ No PowerShell do Windows, use `Copy-Item .env.example .env`.
 | `CLOUD_API_APP_SECRET`      | vazio                       | App Secret, que assina os webhooks                                       |
 | `CLOUD_API_VERIFY_TOKEN`    | vazio                       | Texto que a Meta envia ao verificar o webhook                            |
 | `CLOUD_API_GRAPH_VERSION`   | `v26.0`                     | Versão da Graph API                                                      |
-| `CLOUD_API_WEBHOOK_PATH`    | `/webhook`                  | Caminho do webhook                                                       |
+| `CLOUD_API_WEBHOOK_PATH`    | `/webhook`                  | Caminho do webhook, começando com `/` e fora das rotas do próprio bot    |
 | `ANTHROPIC_API_KEY`         | vazio                       | Liga os nodes `ai_reply`                                                 |
 | `AI_MODEL`                  | `claude-opus-5-5`           | Modelo usado pelo `ai_reply`                                             |
-| `AI_TIMEOUT_SECONDS`        | `20`                        | Tempo máximo de cada resposta da IA                                      |
+| `AI_TIMEOUT_SECONDS`        | `20`                        | Tempo máximo de cada resposta da IA, com a nova tentativa incluída       |
 
 Sem `LOG_HASH_SECRET`, cada processo sorteia o seu segredo e o hash de um contato muda a cada reinício. `HEALTH_PORT` continua aceito como nome antigo de `HTTP_PORT`. O [`.env.example`](.env.example) traz todas as variáveis comentadas.
 
@@ -211,12 +211,12 @@ O token gerado no API Setup expira em cerca de 24 horas. Para uso contínuo, cri
 Segurança e entrega do webhook:
 
 - `GET /webhook` só responde ao desafio quando `hub.mode` é `subscribe` e o `hub.verify_token` confere.
-- `POST /webhook` confere o `X-Hub-Signature-256` (HMAC-SHA256 do corpo cru com o App Secret) em tempo constante e responde 403 se não bater. Corpos acima de 1 MB recebem 413.
+- `POST /webhook` confere o `X-Hub-Signature-256` (HMAC-SHA256 do corpo cru com o App Secret) em tempo constante e responde 403 se não bater. Um pedido sem assinatura bem formada é recusado antes de o corpo ser lido. Corpos acima de 3 MB (o máximo da Meta) recebem 413, e com mais de 24 MB de corpos sendo lidos ao mesmo tempo os novos recebem 503, que a Meta reenvia.
 - O bot responde 200 antes de processar, para a Meta não reenviar o evento. Antes de subir e durante o desligamento, responde 503, e a Meta entrega de novo depois.
 - Só são atendidas as mensagens enviadas ao `CLOUD_API_PHONE_NUMBER_ID` configurado; eventos de outros números do mesmo app são ignorados.
-- Eventos reenviados são descartados pelo id da mensagem. Com `SESSION_DRIVER=redis`, esse registro fica no Redis e vale entre reinícios e entre instâncias.
-- As respostas pela Graph API são repetidas em 429, 5xx, timeout e erro de rede, com backoff exponencial e respeitando o `Retry-After` da Meta (até 30 segundos). Cada tentativa tem timeout de 10 segundos.
-- Textos acima de 4096 caracteres (o limite da Meta) saem em mais de uma mensagem, quebrados em parágrafos ou palavras.
+- Eventos reenviados são descartados pelo id da mensagem por 24 horas. Com `SESSION_DRIVER=redis`, esse registro fica no Redis e vale entre reinícios e entre instâncias.
+- As respostas pela Graph API são repetidas em 429, 5xx, nos códigos de limite da Meta (4, 80007, 130429 e 131056, que vêm com HTTP 400), timeout e erro de rede, com backoff exponencial e respeitando o `Retry-After` da Meta (até 30 segundos). Cada resposta tem até 3 tentativas, e cada tentativa tem timeout de 10 segundos. Um menu só é reenviado como texto quando a Meta recusa o formato (códigos 100, 131008 e 131009). Os códigos seguem a [referência de erros](https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes) da Meta e não foram testados com um número real.
+- Textos acima de 4096 caracteres (o limite da Meta) saem em mais de uma mensagem, quebrados em quebras de linha ou palavras.
 - Mensagens que a Meta não conseguiu entregar (status `failed`) aparecem no log com o código de erro da Meta, sem telefone nem texto.
 
 ### Docker Compose
@@ -277,7 +277,7 @@ flowchart TD
     E -->|ai_reply| J[Responde com IA]
 ```
 
-Tipos de node: `menu`, `input`, `message`, `handoff`, `save_lead` e `ai_reply`. Nodes `message` e `save_lead` com `next` enviam o texto e já mostram o node seguinte. Quando todas as opções de um menu têm `label` (até 24 caracteres, sem repetir), a Cloud API mostra o menu como botões (até 3 opções de 20 caracteres) ou como lista (até 10). O toque envia a chave da opção, então digitar `1` continua funcionando, e canais sem botões recebem o texto. Se a Meta recusar a mensagem interativa, o menu sai como texto. Para mudar a resposta a imagens, áudios e outras mídias, use `messages.unsupported`. Validadores de input:
+Tipos de node: `menu`, `input`, `message`, `handoff`, `save_lead` e `ai_reply`. Nodes `message` e `save_lead` com `next` enviam o texto e já mostram o node seguinte. Quando todas as opções de um menu têm `label` (até 24 caracteres, sem repetir), a Cloud API mostra o menu como botões (até 3 opções de 20 caracteres) ou como lista (até 10). O toque envia a chave da opção, então digitar `1` continua funcionando, e canais sem botões recebem o texto. Se a Meta recusar o formato da mensagem interativa, o menu sai como texto. Os botões seguem as opções em ordem crescente, com o `0` (normalmente "voltar") por último. Respostas, palavras de gatilho e palavras-chave são comparadas sem diferenciar maiúsculas, espaços extras e forma Unicode, então `Sim` escolhe a opção `sim`. Para mudar a resposta a imagens, áudios e outras mídias, use `messages.unsupported`. Validadores de input:
 
 | Validador            | Aceita                                                   |
 | -------------------- | -------------------------------------------------------- |
@@ -290,9 +290,9 @@ Tipos de node: `menu`, `input`, `message`, `handoff`, `save_lead` e `ai_reply`. 
 | `phone_br`           | Telefone brasileiro com 10 ou 11 dígitos, `+55` opcional |
 | `date_after:<campo>` | Data posterior à guardada em outro campo do lead         |
 
-As mensagens podem usar os campos coletados, como `{{lead.name}}`. São recusados no carregamento: tipos e validadores desconhecidos, chaves desconhecidas (um `nxt` no lugar de `next`), campos obrigatórios ausentes, `next` apontando para nodes que não existem, o id `idle` (e `human_handoff` fora de um node `handoff`), campos de lead que o bot já preenche (`id`, `flowId`, `contactId`, `createdAt`) e `handoff.keywords` sem `handoff.node`. Uma cadeia de mais de 10 nodes sem esperar o contato é tratada como laço e interrompida.
+As mensagens podem usar os campos coletados, como `{{lead.name}}`. São recusados no carregamento: tipos e validadores desconhecidos, chaves desconhecidas (um `nxt` no lugar de `next`), campos obrigatórios ausentes, `next` apontando para nodes que não existem, o id `idle` (e `human_handoff` fora de um node `handoff`), campos de lead que o bot já preenche (`id`, `flowId`, `contactId`, `createdAt`), nomes de campo com algo além de letras sem acento, dígitos e `_` (um placeholder não conseguiria lê-los), textos em branco (a Meta recusa mensagem vazia), duas opções de menu que só diferem em maiúsculas ou espaços, `date_after:<campo>` sem outro input que guarde uma data nesse campo, um laço de nodes `message` e `save_lead`, `handoff.keywords` sem `handoff.node` e um `handoff.node` que não seja node `handoff`. Em execução, uma cadeia de mais de 10 nodes sem esperar o contato (possível por um `ai_reply` com a IA desligada) é interrompida.
 
-A linha [`$schema`](schemas/flow.schema.json) dá ao VS Code e a outros editores autocompletar, documentação dos campos e validação enquanto você escreve. Um teste mantém o schema alinhado ao carregador.
+A linha [`$schema`](schemas/flow.schema.json) dá ao VS Code e a outros editores autocompletar, documentação dos campos e validação enquanto você escreve. Um teste mantém o schema alinhado ao carregador em toda regra que o JSON Schema consegue expressar; referências entre nodes e campos são conferidas só pelo carregador.
 
 ### Adicionar um comando por palavra-chave
 
@@ -334,7 +334,7 @@ Sem `next`, o node continua respondendo até o contato digitar uma palavra de ga
 
 ## Atendimento humano e leads
 
-O node `handoff` pausa as respostas automáticas pelo período configurado; qualquer palavra de gatilho (`triggerWords`) reativa o bot antes do prazo. A sessão do contato dura pelo menos até o fim do atendimento, mesmo que `SESSION_TTL_MINUTES` seja menor. O node `save_lead` registra os campos coletados no driver escolhido.
+O node `handoff` pausa as respostas automáticas pelo período configurado, inclusive o aviso de mensagens rápidas e uma palavra-chave de atendimento repetida, que não responde nem estende o prazo; qualquer palavra de gatilho (`triggerWords`) reativa o bot antes do prazo. A sessão do contato dura pelo menos até o fim do atendimento, mesmo que `SESSION_TTL_MINUTES` seja menor. O node `save_lead` registra os campos coletados no driver escolhido.
 
 ### Leads no PostgreSQL
 
@@ -366,7 +366,7 @@ Sem o token, as rotas respondem `401`; sem `ADMIN_API_TOKEN`, nem existem. Conta
 - `GET /ready` responde `200` só quando o canal está conectado e, se o bot usa Redis, o Redis responde (readiness). Orquestradores e balanceadores devem usar esse endpoint para mandar tráfego.
 - No WhatsApp Web, depois de uma desconexão, o cliente fecha o navegador antigo e conecta de novo com espera progressiva até o limite configurado.
 - Se a porta HTTP não abrir (por exemplo, já em uso), o processo sai com código 1 para o orquestrador reiniciá-lo.
-- No desligamento (`SIGTERM`), o bot para de aceitar webhooks, termina as mensagens já aceitas, inclusive webhooks confirmados que ainda não entraram na fila (até 8 segundos), e só então fecha o canal, o Redis e o banco. Conexões HTTP lentas são cortadas depois de 5 segundos e o desligamento inteiro tem prazo de 15 segundos; se algo falhar ou passar do prazo, o código de saída é 1.
+- No desligamento (`SIGTERM`), o bot para de aceitar webhooks (no WhatsApp Web, mensagens novas), termina as mensagens já aceitas, inclusive webhooks confirmados que ainda não entraram na fila (até 8 segundos), e só então fecha o canal, o Redis e o banco. Conexões HTTP lentas são cortadas depois de 5 segundos e o desligamento inteiro tem prazo de 15 segundos; se algo falhar ou passar do prazo, o código de saída é 1.
 
 ### Métricas
 

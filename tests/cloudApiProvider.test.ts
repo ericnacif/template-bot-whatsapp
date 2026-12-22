@@ -150,6 +150,66 @@ describe('CloudApiProvider', () => {
         expect(failures[0]).not.toContain('5511999999999');
     });
 
+    it("does not answer messages sent to the app's other numbers", async () => {
+        const other = fixture.replaceAll(credentials.phoneNumberId, '999999999999999');
+        expect(other).not.toBe(fixture);
+
+        expect((await postWebhook(other, sign(other))).status).toBe(200);
+        await provider.drain();
+
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("does not log failed deliveries of the app's other numbers", async () => {
+        const payload = JSON.stringify({
+            object: 'whatsapp_business_account',
+            entry: [
+                {
+                    changes: [
+                        {
+                            field: 'messages',
+                            value: {
+                                metadata: { phone_number_id: '999999999999999' },
+                                statuses: [{ status: 'failed', errors: [{ code: 131026 }] }],
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+
+        await postWebhook(payload, sign(payload));
+
+        const logged = vi.mocked(console.warn).mock.calls.map(([line]) => String(line));
+        expect(logged.some((line) => line.includes('cloud_delivery_failed'))).toBe(false);
+    });
+
+    it('stays silent on system events such as a number change', async () => {
+        const system = JSON.stringify({
+            object: 'whatsapp_business_account',
+            entry: [
+                {
+                    changes: [
+                        {
+                            field: 'messages',
+                            value: {
+                                metadata: { phone_number_id: credentials.phoneNumberId },
+                                messages: [
+                                    { from: '5511999999999', id: 'wamid.sys', type: 'system' },
+                                ],
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+
+        expect((await postWebhook(system, sign(system))).status).toBe(200);
+        await provider.drain();
+
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('refuses verification with a wrong token (403)', async () => {
         const query = 'hub.mode=subscribe&hub.verify_token=errado&hub.challenge=1158201444';
         const response = await fetch(`${baseUrl}/webhook?${query}`);
@@ -257,9 +317,24 @@ describe('CloudApiProvider', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it('refuses bodies over 1 MB with 413', async () => {
-        const response = await postWebhook('x'.repeat(1024 * 1024 + 1), sign('x'));
+    it("accepts signed bodies up to Meta's 3 MB and refuses larger ones with 413", async () => {
+        const big = JSON.stringify({
+            object: 'whatsapp_business_account',
+            pad: 'x'.repeat(2_000_000),
+        });
+        expect((await postWebhook(big, sign(big))).status).toBe(200);
+
+        const response = await postWebhook('x'.repeat(3 * 1024 * 1024 + 1), sign('x'));
         expect(response.status).toBe(413);
+    });
+
+    it('refuses a request without a well-formed signature before reading its body', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        for (const signature of [undefined, 'sha256=abc', 'md5=x']) {
+            const response = await postWebhook(fixture, signature);
+            expect(response.status).toBe(403);
+        }
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('refuses invalid JSON with 400', async () => {
@@ -586,6 +661,22 @@ describe('CloudApiProvider Graph API retries', () => {
         expect(sleep).toHaveBeenCalledWith(2000);
     });
 
+    it.each([4, 80007, 130429, 131056])(
+        'retries the rate-limit code %i, which Meta sends with HTTP 400',
+        async (code) => {
+            const fetchMock = vi
+                .fn<typeof fetch>()
+                .mockResolvedValueOnce(graphError(400, {}, code))
+                .mockResolvedValueOnce(graphOk());
+            const { provider, sleep } = makeProvider(fetchMock);
+
+            await provider.sendText('5511999999999', 'oi');
+
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            expect(sleep).toHaveBeenCalledOnce();
+        },
+    );
+
     it('does not retry other 4xx, which mean the request is wrong', async () => {
         const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(graphError(400));
         const { provider, sleep } = makeProvider(fetchMock);
@@ -680,9 +771,27 @@ describe('CloudApiProvider Graph API retries', () => {
         expect(bodies.map(({ type }) => type)).toEqual(['interactive', 'text']);
     });
 
+    it.each([100, 131008, 131009])(
+        'sends the menu as text after the format error %i',
+        async (code) => {
+            const fetchMock = vi
+                .fn<typeof fetch>()
+                .mockResolvedValueOnce(graphError(400, {}, code))
+                .mockResolvedValueOnce(graphOk());
+            const { provider } = makeProvider(fetchMock);
+
+            await provider.sendMenu('5511999999999', 'Escolha', [{ id: '1', title: 'A' }]);
+
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        },
+    );
+
     it.each([
         ['an auth error', 401, undefined],
         ['the 24-hour window', 400, 131047],
+        ['an undeliverable number', 400, 131026],
+        ['a blocked account', 400, 368],
+        ['a spam restriction', 400, 131048],
     ])('does not repeat the menu as text after %s', async (_name, status, code) => {
         const fetchMock = vi
             .fn<typeof fetch>()
@@ -723,6 +832,27 @@ describe('retryAfterMs', () => {
     });
 });
 
+describe('CloudApiProvider without a handler', () => {
+    it('answers 503 until the bot registers, so Meta delivers the event again later', async () => {
+        const provider = new CloudApiProvider({ ...credentials, fetch: vi.fn<typeof fetch>() });
+        await provider.start();
+        const server = startHttpServer({ port: 0, routes: provider.routes });
+        await once(server, 'listening');
+        const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/webhook`;
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'x-hub-signature-256': sign(fixture) },
+                body: fixture,
+            });
+            expect(response.status).toBe(503);
+        } finally {
+            await closeHttpServer(server);
+            await provider.stop();
+        }
+    });
+});
+
 describe('splitText', () => {
     it('keeps short texts whole', () => {
         expect(splitText('oi', 10)).toEqual(['oi']);
@@ -734,6 +864,11 @@ describe('splitText', () => {
         const parts = splitText(text, 10);
         expect(parts).toEqual(['aaaaaa', 'bbbbbb ccc']);
         expect(splitText('x'.repeat(9) + '😀', 10)).toEqual(['x'.repeat(9), '😀']);
+        // A line break in the first half of the window would leave a tiny part: cut at a word.
+        expect(splitText(`ab\n${'c'.repeat(4)} ${'d'.repeat(6)}`, 10)).toEqual([
+            'ab\ncccc',
+            'dddddd',
+        ]);
         expect(splitText('x'.repeat(25), 10)).toEqual([
             'x'.repeat(10),
             'x'.repeat(10),

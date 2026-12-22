@@ -4,6 +4,34 @@ All notable changes to this project are documented in this file. The format foll
 
 Versions without a link were built in sequence and published together with the next tagged release, so they have no tag of their own.
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** The flow loader also refuses field names other than letters without accents, digits and `_`, blank texts, two menu options that differ only in case or spaces, `date_after:<field>` without another input that stores a date there, loops of `message` and `save_lead` nodes, and a `handoff.node` that is not a `handoff` node. The JSON Schema follows wherever it can express the rule.
+- **Breaking:** `CLOUD_API_WEBHOOK_PATH` must start with `/` and cannot be one of the bot's own routes.
+- Menu answers, trigger words and keywords are compared ignoring case, extra spaces and Unicode form, so `Sim` picks the option `sim`. The default invalid-option text no longer asks for a number.
+- Reply buttons keep `0` (usually "back") after the other options, as the menu text lists it.
+- The webhook accepts bodies up to Meta's 3 MB, refuses unsigned requests before reading them and answers 503 past 24 MB of bodies being read at once. The HTTP server gives a client 10 seconds for the headers and 30 for the request.
+- Graph API sends also retry Meta's rate-limit codes (4, 80007, 130429, 131056), and a menu falls back to text only on format errors (100, 131008, 131009). Both follow Meta's error reference and were not tested against a live number.
+- `AI_TIMEOUT_SECONDS` covers the whole answer, the SDK's retry included, and an answer cut at the token limit ends with "…".
+- The Redis contact lock is renewed while the task runs.
+- CI starts its test databases from `docker-compose.yml`, so Dependabot updates can no longer leave the two apart, and Dependabot no longer proposes major versions of the Compose images. The release has a single concurrency group and puts the image description on the index too.
+- The Redis test suites use databases 10 to 15 with their own key prefix and never flush a database.
+
+### Fixed
+
+- The documented `docker compose up` with `.env.example` could not start Chromium: the empty `PUPPETEER_EXECUTABLE_PATH` replaced the image's path. CI and the release now start Chromium, and CI waits for the QR code with `.env.example`.
+- The rate-limit notice and a repeated handoff keyword no longer break the silence of a human handoff, and the keyword no longer pushes the deadline back.
+- Migrations run without the 10-second query timeout, so a long schema change no longer rolls back on every start.
+- A failed session write right after `save_lead` no longer reports an error and saves the lead twice.
+- NUL characters and unpaired surrogates no longer make every save of a lead fail.
+- Failed deliveries of the app's other numbers are no longer logged.
+- On WhatsApp Web, messages that arrive during shutdown are no longer taken in and then cut halfway.
+- The admin panel explains a failed first load instead of showing a blank page.
+- Placeholders such as `{{lead.toString}}` render as empty text instead of "undefined".
+- The coverage badge can no longer go back to an older run's number, and every run on `main` is checked to the end.
+
 ## [3.0.0] - 2026-12-22
 
 ### Added
@@ -197,6 +225,7 @@ Major version: the project moved to TypeScript (ES modules), `npm start` now run
 
 First public template: a WhatsApp Web bot in JavaScript with a menu router, a keyword command and AI integration examples.
 
+[Unreleased]: https://github.com/ericnacif/template-bot-whatsapp/compare/v3.0.0...HEAD
 [3.0.0]: https://github.com/ericnacif/template-bot-whatsapp/compare/v2.5.0...v3.0.0
 [2.5.0]: https://github.com/ericnacif/template-bot-whatsapp/compare/v1.2.0...v2.5.0
 [1.2.0]: https://github.com/ericnacif/template-bot-whatsapp/compare/v1.0.0...v1.2.0

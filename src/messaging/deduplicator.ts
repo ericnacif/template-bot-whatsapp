@@ -32,7 +32,7 @@ export class InMemoryDeduplicator implements MessageDeduplicator {
 }
 
 /** Meta retries a failed delivery for up to a few days; a day covers every realistic resend. */
-const DEFAULT_TTL_SECONDS = 24 * 60 * 60;
+export const DEFAULT_TTL_SECONDS = 24 * 60 * 60;
 
 /**
  * Claims ids with `SET NX`, so restarts and parallel instances agree on what was handled.

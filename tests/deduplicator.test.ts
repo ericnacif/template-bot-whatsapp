@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { InMemoryDeduplicator, RedisDeduplicator } from '../src/messaging/deduplicator.ts';
 import type { RedisConnection } from '../src/utils/redisConnection.ts';
 import { connectRedis } from '../src/utils/redisConnection.ts';
-import { testRedisUrl, unreachableRedisUrl } from './helpers.ts';
+import { deleteKeys, testKeyPrefix, testRedisUrl, unreachableRedisUrl } from './helpers.ts';
 
 describe('InMemoryDeduplicator', () => {
     it('claims an id once and forgets the oldest past the limit', async () => {
@@ -41,18 +41,19 @@ describe('RedisDeduplicator', () => {
     });
 });
 
-// Database 1, so the session store tests cannot interfere.
+// Its own database (11) and key prefix: only this suite's keys are ever written or deleted.
 const url = testRedisUrl(1);
 
 describe.skipIf(!url)('RedisDeduplicator (integration)', () => {
     let redis: RedisConnection;
 
     beforeAll(async () => {
-        redis = connectRedis(url ?? '');
+        redis = connectRedis(url ?? '', { keyPrefix: testKeyPrefix('dedup') });
         await redis.ready;
     });
 
     afterAll(async () => {
+        await deleteKeys(redis.client, testKeyPrefix('dedup'));
         await redis.close();
     });
 
@@ -63,7 +64,7 @@ describe.skipIf(!url)('RedisDeduplicator (integration)', () => {
 
         expect(await first.claim(id)).toBe(true);
         expect(await second.claim(id)).toBe(false);
-        const ttl = await redis.client.ttl(`webhook:seen:${id}`);
+        const ttl = await redis.client.ttl(redis.key(`webhook:seen:${id}`));
         expect(ttl).toBeGreaterThan(55);
         expect(ttl).toBeLessThanOrEqual(60);
     });

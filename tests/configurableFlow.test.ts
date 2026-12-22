@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { configurableFlow } from '../src/flows/configurableFlow.ts';
+import { configurableFlow, optionOrder } from '../src/flows/configurableFlow.ts';
 import { loadFlow, validateFlow } from '../src/config/flowLoader.ts';
 import type { IncomingMessage } from '../src/domain/types.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
@@ -257,13 +257,15 @@ describe('configurableFlow — chaining, handoff expiry and lead reset', () => {
     });
 
     it('refuses to loop through nodes that never wait for the contact', async () => {
+        // The loader refuses loops of message nodes; one through an ai_reply only loops when
+        // the AI is off, so the engine's own stop is what ends it.
         const loop = validateFlow({
             id: 'loop',
             initialStep: 'a',
             triggerWords: ['oi'],
             nodes: {
                 a: { type: 'message', message: 'A', next: 'b' },
-                b: { type: 'message', message: 'B', next: 'a' },
+                b: { type: 'ai_reply', message: 'B', instructions: 'x', next: 'a' },
             },
         });
         const message = makeMessage('oi', '5511900000101@c.us');
@@ -312,8 +314,9 @@ describe('configurableFlow — chaining, handoff expiry and lead reset', () => {
             ...chained,
             handoff: { node: 'human', keywords: ['atendente'] },
         });
-        await configurableFlow(makeMessage('atendente', user), { ...base, flow: noFlowDuration });
-        expect((await sessions.get(user)).handoffUntil).toBe(start + 60 * 60_000);
+        const other = '5511900000113@c.us';
+        await configurableFlow(makeMessage('atendente', other), { ...base, flow: noFlowDuration });
+        expect((await sessions.get(other)).handoffUntil).toBe(start + 60 * 60_000);
     });
 
     it('starts every new conversation with an empty lead', async () => {
@@ -389,5 +392,126 @@ describe('configurableFlow — default texts', () => {
         const second = makeMessage('qualquer', '5511900000779@c.us');
         await configurableFlow(second, { flow: withoutTrigger, ...dependencies() });
         expect(second.reply.mock.calls[0]?.[0]).not.toMatch(/digite/);
+    });
+});
+
+describe('configurableFlow — how answers are matched', () => {
+    const answers = validateFlow({
+        id: 'answers',
+        initialStep: 'confirm',
+        triggerWords: ['Olá'],
+        handoff: { node: 'human', keywords: ['falar com atendente'], durationMinutes: 30 },
+        nodes: {
+            confirm: {
+                type: 'menu',
+                message: 'Confirma?',
+                options: { sim: { next: 'yes' }, não: { next: 'no' }, '1': { next: 'name' } },
+            },
+            yes: { type: 'message', message: 'Confirmado.' },
+            no: { type: 'message', message: 'Cancelado.' },
+            name: { type: 'input', message: 'Nome?', field: 'name', next: 'save' },
+            save: { type: 'save_lead', message: 'Salvo, {{lead.name}}.' },
+            human: { type: 'handoff', message: 'Chamando alguém.' },
+        },
+    });
+
+    function context() {
+        let clock = Date.UTC(2026, 8, 15, 12);
+        const sessions = new InMemorySessionStore({ ttlMs: 24 * 60 * 60_000 });
+        const leads = new MemoryLeadStore();
+        const deps = { flow: answers, sessions, leads, now: () => clock };
+        return {
+            sessions,
+            leads,
+            advance: (minutes: number) => {
+                clock += minutes * 60_000;
+            },
+            send: async (body: string, user = '5511900000200@c.us') => {
+                const message = makeMessage(body, user);
+                await configurableFlow(message, deps);
+                return message.reply.mock.calls.map(([text]) => text);
+            },
+        };
+    }
+
+    it.each([
+        ['Sim', 'Confirmado.'],
+        ['  SIM ', 'Confirmado.'],
+        ['na\u0303o', 'Cancelado.'],
+        ['NÃO', 'Cancelado.'],
+    ])('accepts %j for a menu option, whatever the case or Unicode form', async (body, reply) => {
+        const { send } = context();
+        await send('olá');
+        expect(await send(body)).toEqual([reply]);
+    });
+
+    it('matches trigger words and keywords with decomposed accents and extra spaces', async () => {
+        const { send } = context();
+        expect(await send('Ola\u0301')).toEqual(['Confirma?']);
+        expect(await send('falar   com  atendente')).toEqual(['Chamando alguém.']);
+    });
+
+    it('trims what the contact types before matching and before saving it', async () => {
+        const { send, leads } = context();
+        await send('olá');
+        expect(await send(' 1 ')).toEqual(['Nome?']);
+        await send('  Ana Souza  ');
+        expect((await leads.list({ limit: 1 }))[0]?.name).toBe('Ana Souza');
+    });
+
+    it('stays silent when the handoff keyword comes again and keeps the deadline', async () => {
+        const { send, sessions, advance } = context();
+        const user = '5511900000201@c.us';
+        await send('falar com atendente', user);
+        const deadline = (await sessions.get(user)).handoffUntil;
+
+        advance(20);
+        expect(await send('falar com atendente', user)).toEqual([]);
+        expect((await sessions.get(user)).handoffUntil).toBe(deadline);
+    });
+});
+
+describe('configurableFlow — a failed session write after saving the lead', () => {
+    it('still confirms, and the next answer does not save the lead again', async () => {
+        const flowWithLead = validateFlow({
+            id: 'lead',
+            initialStep: 'name',
+            triggerWords: ['oi'],
+            nodes: {
+                name: { type: 'input', message: 'Nome?', field: 'name', next: 'save' },
+                save: { type: 'save_lead', message: 'Salvo.' },
+            },
+        });
+        const sessions = new InMemorySessionStore({ ttlMs: 60_000 });
+        const leads = new MemoryLeadStore();
+        const deps = { flow: flowWithLead, sessions, leads };
+        const user = '5511900000300@c.us';
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+        await configurableFlow(makeMessage('oi', user), deps);
+        const realSet = sessions.set.bind(sessions);
+        const set = vi
+            .spyOn(sessions, 'set')
+            .mockRejectedValueOnce(new Error('redis blip'))
+            .mockImplementation(realSet);
+
+        const answer = makeMessage('Ana', user);
+        await configurableFlow(answer, deps);
+        expect(set).toHaveBeenCalledOnce();
+        expect(answer.reply).toHaveBeenCalledWith('Salvo.');
+
+        await configurableFlow(makeMessage('Ana de novo', user), deps);
+        expect(leads.leads).toHaveLength(1);
+    });
+});
+
+describe('optionOrder', () => {
+    it('keeps 0 (back) after the other numbers, as the menu text lists it', () => {
+        const submenu = loadFlow('config/flows/default.json').nodes.submenu_info;
+        expect(submenu?.type).toBe('menu');
+        if (submenu?.type !== 'menu') return;
+        expect(optionOrder(submenu.options).map(([id]) => id)).toEqual(['1', '2', '0']);
+        expect(optionOrder({ sim: 1, não: 2 }).map(([id]) => id)).toEqual(['sim', 'não']);
+        expect(optionOrder({ 0: 'only' }).map(([id]) => id)).toEqual(['0']);
     });
 });

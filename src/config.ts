@@ -64,6 +64,23 @@ function isOneOf<T extends string>(value: string, allowed: readonly T[]): value 
     return (allowed as readonly string[]).includes(value);
 }
 
+/** Paths the bot serves itself; the webhook may not take one of them. */
+const RESERVED_PATHS = ['/health', '/ready', '/metrics', '/admin', '/api/leads', '/api/handoffs'];
+
+/** CLOUD_API_WEBHOOK_PATH: a URL path that does not hide one of the bot's own routes. */
+export function webhookPathFromEnv(env: Env = process.env): string {
+    const value = stringFromEnv('CLOUD_API_WEBHOOK_PATH', '/webhook', env);
+    if (!/^\/[\w\-./~]*$/.test(value) || value.includes('//')) {
+        throw new Error(
+            `CLOUD_API_WEBHOOK_PATH must be a URL path starting with "/" (such as /webhook); got "${value}".`,
+        );
+    }
+    if (RESERVED_PATHS.includes(value)) {
+        throw new Error(`CLOUD_API_WEBHOOK_PATH cannot be ${value}, which the bot already serves.`);
+    }
+    return value;
+}
+
 export const LOG_LEVELS = ['error', 'warn', 'info', 'debug'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
@@ -123,7 +140,7 @@ export function loadConfig(env: Env = process.env) {
             appSecret: optional('CLOUD_API_APP_SECRET'),
             verifyToken: optional('CLOUD_API_VERIFY_TOKEN'),
             graphApiVersion: string('CLOUD_API_GRAPH_VERSION', 'v26.0'),
-            webhookPath: string('CLOUD_API_WEBHOOK_PATH', '/webhook'),
+            webhookPath: webhookPathFromEnv(env),
         },
         admin: {
             /** Turns on the read API and the panel at /admin. Empty: both are off. */

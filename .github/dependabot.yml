@@ -20,7 +20,13 @@ updates:
       schedule:
           interval: weekly
 
+    # Minor and patch updates only: a new Postgres major cannot open an existing data volume
+    # without pg_upgrade, and a new Redis major can change the licence. CI starts from empty
+    # volumes, so it would pass either way; upgrade majors by hand, with a migration plan.
     - package-ecosystem: docker-compose
       directory: /
       schedule:
           interval: weekly
+      ignore:
+          - dependency-name: '*'
+            update-types: ['version-update:semver-major']

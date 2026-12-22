@@ -32,9 +32,33 @@ export function unreachableRedisUrl(): string {
  */
 
 /** Logical database `database` of the test Redis, or undefined when there is none. */
-export function testRedisUrl(database: number): string | undefined {
+/**
+ * Test suites use Redis databases 10 to 15 and a key prefix of their own, never the default
+ * database 0 a local bot uses, and they only ever delete their own keys.
+ */
+const FIRST_TEST_DATABASE = 10;
+
+export function testRedisUrl(suite: number): string | undefined {
     const url = process.env.TEST_REDIS_URL;
-    return url ? redisDatabaseUrl(url, database) : undefined;
+    return url ? redisDatabaseUrl(url, FIRST_TEST_DATABASE + suite) : undefined;
+}
+
+/** A key prefix unique to this run of a suite. */
+export function testKeyPrefix(suite: string): string {
+    return `test:${suite}:${String(process.pid)}:`;
+}
+
+/** Deletes the keys under `prefix`, and nothing else. */
+export async function deleteKeys(
+    client: {
+        scanIterator: (options: { MATCH: string; COUNT: number }) => AsyncIterable<string[]>;
+        del: (keys: string[]) => Promise<number>;
+    },
+    prefix: string,
+): Promise<void> {
+    for await (const keys of client.scanIterator({ MATCH: `${prefix}*`, COUNT: 100 })) {
+        if (keys.length > 0) await client.del(keys);
+    }
 }
 
 /** The test PostgreSQL, whose database name must contain "test". */

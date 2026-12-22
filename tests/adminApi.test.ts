@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import pg from 'pg';
 import { createBot } from '../src/bot.ts';
 import { defaultConfig } from '../src/config.ts';
-import { loadFlow } from '../src/config/flowLoader.ts';
+import { loadFlow, validateFlow } from '../src/config/flowLoader.ts';
 import type { Lead, LeadStore } from '../src/domain/types.ts';
 import { createAdminRoutes } from '../src/http/adminApi.ts';
 import { ADMIN_PAGE_CSP } from '../src/http/adminPage.ts';
@@ -124,6 +124,51 @@ describe('Admin read API', () => {
                 },
             ],
         });
+    });
+
+    it('reports a longer handoff than the default with its own length', async () => {
+        const { get, sessions } = await serve();
+        await sessions.set('5511900000404@c.us', {
+            step: 'human_handoff',
+            handoffUntil: NOW + 90 * 60_000,
+        });
+
+        const body = (await (await get('/api/handoffs')).json()) as {
+            handoffs: { durationMinutes: number }[];
+        };
+
+        expect(body.handoffs[0]?.durationMinutes).toBe(90);
+    });
+
+    it("uses the flow's handoff length in the bot's admin routes", async () => {
+        const flow = validateFlow({
+            id: 'f',
+            initialStep: 'a',
+            handoff: { durationMinutes: 30 },
+            nodes: { a: { type: 'message', message: 'm' } },
+        });
+        const sessions = new InMemorySessionStore();
+        await sessions.set('5511900000405@c.us', {
+            step: 'human_handoff',
+            handoffUntil: Date.now() + 10 * 60_000,
+        });
+        const bot = createBot(new FakeProvider(), {
+            flow,
+            sessions,
+            leads: new MemoryLeadStore(),
+            config: { ...defaultConfig, admin: { apiToken: TOKEN } },
+        });
+        server = startHttpServer({ port: 0, routes: bot.routes });
+        await once(server, 'listening');
+        const { port } = server.address() as AddressInfo;
+
+        const response = await fetch(`http://127.0.0.1:${String(port)}/api/handoffs`, {
+            headers: { authorization: `Bearer ${TOKEN}` },
+        });
+        const body = (await response.json()) as { handoffs: { durationMinutes: number }[] };
+
+        expect(body.handoffs[0]?.durationMinutes).toBe(30);
+        expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     });
 
     it('serves the panel without a token, under a strict CSP and with no embedded data', async () => {

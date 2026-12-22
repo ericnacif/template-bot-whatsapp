@@ -4,7 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadFlow, validateFlow } from '../src/config/flowLoader.ts';
 
-function inputFlow(inputNode: Record<string, unknown>) {
+function inputFlow(inputNode: Record<string, unknown>): {
+    id: string;
+    initialStep: string;
+    nodes: Record<string, Record<string, unknown>>;
+} {
     return {
         id: 'input-flow',
         initialStep: 'ask',
@@ -81,9 +85,70 @@ describe('validateFlow', () => {
         expect(() =>
             validateFlow(inputFlow({ field: 'name', validator: 'non_empty' })),
         ).not.toThrow();
+        const withCheckin = inputFlow({ field: 'checkout', validator: 'date_after:checkin' });
+        withCheckin.nodes = {
+            ...withCheckin.nodes,
+            checkin: {
+                type: 'input',
+                message: 'Entrada?',
+                field: 'checkin',
+                validator: 'date_br',
+                next: 'ask',
+            },
+        };
+        expect(() => validateFlow(withCheckin)).not.toThrow();
+    });
+
+    it('rejects date_after pointing to a field that is missing or holds no date', () => {
         expect(() =>
-            validateFlow(inputFlow({ field: 'checkout', validator: 'date_after:checkin' })),
-        ).not.toThrow();
+            validateFlow(inputFlow({ field: 'checkout', validator: 'date_after:chekin' })),
+        ).toThrow('"date_after:chekin" needs another input node whose field "chekin" holds a date');
+        const notADate = inputFlow({ field: 'checkout', validator: 'date_after:name' });
+        notADate.nodes = {
+            ...notADate.nodes,
+            name: {
+                type: 'input',
+                message: 'Nome?',
+                field: 'name',
+                validator: 'non_empty',
+                next: 'ask',
+            },
+        };
+        expect(() => validateFlow(notADate)).toThrow('holds a date');
+    });
+
+    it('rejects field names that a placeholder cannot read', () => {
+        for (const field of ['endereço', 'check-in', '1st']) {
+            expect(() => validateFlow(inputFlow({ field }))).toThrow(
+                /may only use letters without accents/,
+            );
+        }
+        expect(() => validateFlow(inputFlow({ field: 'check_in' }))).not.toThrow();
+    });
+
+    it('rejects blank texts anywhere the bot would send them', () => {
+        expect(() => validateFlow(inputFlow({ field: 'name', message: '  ' }))).toThrow(
+            'needs a message (non-empty text)',
+        );
+        expect(() => validateFlow(inputFlow({ field: 'name', invalidMessage: '' }))).toThrow(
+            '"invalidMessage" must be non-empty text',
+        );
+        expect(() =>
+            validateFlow({ ...inputFlow({ field: 'name' }), messages: { noContext: '' } }),
+        ).toThrow('"messages.noContext" must be non-empty text');
+    });
+
+    it('refuses a loop of nodes that never wait for the contact', () => {
+        expect(() =>
+            validateFlow({
+                id: 'loop',
+                initialStep: 'a',
+                nodes: {
+                    a: { type: 'message', message: 'A', next: 'b' },
+                    b: { type: 'save_lead', message: 'B', next: 'a' },
+                },
+            }),
+        ).toThrow('The nodes "a" → "b" → "a" form a loop that never waits for the contact.');
     });
 
     it('rejects an input node with an unknown validator on load', () => {
@@ -207,7 +272,7 @@ describe('validateFlow', () => {
         expect(() => validateFlow(menu('m', ['Preços', 'Preços']))).toThrow(
             'the label "Preços" is used by two options',
         );
-        expect(() => validateFlow(menu('  ', ['A']))).toThrow('needs a non-empty message');
+        expect(() => validateFlow(menu('  ', ['A']))).toThrow('needs a message (non-empty text)');
     });
 
     it('reads messages.unsupported', () => {
@@ -218,5 +283,38 @@ describe('validateFlow', () => {
             nodes: { a: { type: 'message', message: 'm' } },
         });
         expect(flow.messages?.unsupported).toBe('Só texto.');
+    });
+});
+
+describe('validateFlow — answers and handoff', () => {
+    const base = {
+        id: 'f',
+        initialStep: 'menu',
+        nodes: {
+            menu: { type: 'menu', message: 'Escolha', options: { sim: { next: 'end' } } },
+            end: { type: 'message', message: 'Fim' },
+            human: { type: 'handoff', message: 'Um momento' },
+        },
+    };
+
+    it('refuses two options that are the same answer once case and spaces are ignored', () => {
+        const clash = structuredClone(base);
+        clash.nodes.menu.options = { sim: { next: 'end' }, Sim: { next: 'end' } } as never;
+        expect(() => validateFlow(clash)).toThrow('options "sim" and "Sim" are the same answer');
+    });
+
+    it('refuses unknown handoff keys, such as a misspelled duration', () => {
+        expect(() =>
+            validateFlow({ ...base, handoff: { node: 'human', durationMinute: 30 } }),
+        ).toThrow('unknown key "durationMinute"');
+    });
+
+    it('requires handoff.node to be a handoff node', () => {
+        expect(() =>
+            validateFlow({ ...base, handoff: { node: 'menu', keywords: ['atendente'] } }),
+        ).toThrow('which is not a handoff node');
+        expect(() =>
+            validateFlow({ ...base, handoff: { node: 'human', keywords: ['atendente'] } }),
+        ).not.toThrow();
     });
 });

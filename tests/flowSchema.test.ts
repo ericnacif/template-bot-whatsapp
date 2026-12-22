@@ -76,11 +76,62 @@ describe('flow JSON Schema', () => {
                     a: { type: 'menu', message: 'm', options: { '1': { next: 'a', title: 'A' } } },
                 },
             },
+            { ...base, nodes: { a: { type: 'message', message: '  ' } } },
+            {
+                ...base,
+                nodes: {
+                    a: { type: 'menu', message: ' ', options: { '1': { next: 'a', label: 'A' } } },
+                },
+            },
+            {
+                ...base,
+                nodes: {
+                    a: { type: 'menu', message: 'm', options: { '1': { next: 'a', label: ' A' } } },
+                },
+            },
+            {
+                ...base,
+                nodes: { a: { type: 'input', message: 'm', field: 'endereço', next: 'a' } },
+            },
+            {
+                ...base,
+                nodes: {
+                    a: { type: 'input', message: 'm', field: 'x', next: 'a', invalidMessage: '' },
+                },
+            },
+            {
+                ...base,
+                messages: { noContext: '' },
+                nodes: { a: { type: 'message', message: 'm' } },
+            },
         ];
 
         for (const flow of invalid) {
             expect(validate(flow), JSON.stringify(flow)).toBe(false);
             expect(() => validateFlow(flow)).toThrow();
+        }
+    });
+
+    it('accepts what the loader accepts at the edges', () => {
+        const valid = [
+            {
+                id: 'f',
+                initialStep: 'a',
+                handoff: { keywords: [] },
+                nodes: { a: { type: 'message', message: 'm' } },
+            },
+            {
+                id: 'f',
+                initialStep: 'a',
+                nodes: {
+                    a: { type: 'input', message: 'm', field: 'check_in', next: 'b' },
+                    b: { type: 'message', message: 'Até {{ lead.check_in }}' },
+                },
+            },
+        ];
+        for (const flow of valid) {
+            expect(validate(flow), JSON.stringify(validate.errors)).toBe(true);
+            expect(() => validateFlow(flow)).not.toThrow();
         }
     });
 

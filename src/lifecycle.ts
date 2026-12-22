@@ -12,6 +12,9 @@ export interface ShutdownParts {
     deadlineMs?: number;
 }
 
+/** The whole shutdown must finish within this, or the process exits with 1 (README). */
+export const SHUTDOWN_DEADLINE_MS = 15_000;
+
 /**
  * The shutdown sequence: stop taking webhooks first (Meta retries them later), then finish
  * queued messages, then close the channel and the stores. Exits with 1 when a step fails or
@@ -22,7 +25,7 @@ export function createShutdown({
     bot,
     redis,
     exit,
-    deadlineMs = 15_000,
+    deadlineMs = SHUTDOWN_DEADLINE_MS,
 }: ShutdownParts): (signal: NodeJS.Signals) => Promise<void> {
     let started = false;
     return async (signal) => {

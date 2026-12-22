@@ -47,4 +47,20 @@ describe('createRouter', () => {
 
         expect(message.reply).not.toHaveBeenCalled();
     });
+
+    it('answers commands again once the handoff has expired', async () => {
+        const sessions = new Sessions();
+        const contact = '5511222220005@c.us';
+        await sessions.set(contact, { step: 'human_handoff', handoffUntil: Date.now() - 1 });
+        const router = createRouter({
+            flow: loadFlow('config/flows/default.json'),
+            sessions,
+            leads: new MemoryLeadStore(),
+        });
+
+        const message = makeMessage('ping', contact);
+        await router(message);
+
+        expect(message.reply.mock.calls[0]?.[0]).toMatch(/pong/i);
+    });
 });

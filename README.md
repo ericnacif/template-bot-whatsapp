@@ -168,10 +168,10 @@ On Windows PowerShell, use `Copy-Item .env.example .env`.
 | `CLOUD_API_APP_SECRET`      | empty                       | App Secret, which signs webhooks                                         |
 | `CLOUD_API_VERIFY_TOKEN`    | empty                       | String Meta sends when verifying the webhook                             |
 | `CLOUD_API_GRAPH_VERSION`   | `v26.0`                     | Graph API version                                                        |
-| `CLOUD_API_WEBHOOK_PATH`    | `/webhook`                  | Webhook path                                                             |
+| `CLOUD_API_WEBHOOK_PATH`    | `/webhook`                  | Webhook path, starting with `/` and not one of the bot's own routes      |
 | `ANTHROPIC_API_KEY`         | empty                       | Turns on `ai_reply` nodes                                                |
 | `AI_MODEL`                  | `claude-opus-5-5`           | Model used by `ai_reply`                                                 |
-| `AI_TIMEOUT_SECONDS`        | `20`                        | Longest wait for each AI answer                                          |
+| `AI_TIMEOUT_SECONDS`        | `20`                        | Longest wait for each AI answer, retry included                          |
 
 Without `LOG_HASH_SECRET`, each process picks a random secret, so a contact's hash changes on every restart. `HEALTH_PORT` is still accepted as the old name of `HTTP_PORT`. Every variable is commented in [`.env.example`](.env.example).
 
@@ -209,12 +209,12 @@ The token generated in API Setup expires after about 24 hours. For continuous us
 Webhook security and delivery:
 
 - `GET /webhook` only answers the challenge when `hub.mode` is `subscribe` and `hub.verify_token` matches.
-- `POST /webhook` checks `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the App Secret) in constant time and answers 403 on mismatch. Bodies over 1 MB get 413.
+- `POST /webhook` checks `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the App Secret) in constant time and answers 403 on mismatch. A request without a well-formed signature is refused before its body is read. Bodies over 3 MB (Meta's maximum) get 413, and past 24 MB of bodies being read at once new ones get 503, which Meta retries.
 - The bot answers 200 before processing, so Meta does not resend the event. Before startup and during shutdown it answers 503, and Meta delivers the event again later.
 - Only messages sent to the configured `CLOUD_API_PHONE_NUMBER_ID` are handled; events for other numbers of the same app are ignored.
-- Redelivered events are dropped by message id. With `SESSION_DRIVER=redis`, that record lives in Redis and holds across restarts and instances.
-- Graph API replies are retried on 429, 5xx, timeouts and network errors, with exponential backoff and honoring Meta's `Retry-After` (up to 30 seconds). Each attempt times out after 10 seconds.
-- Texts over 4096 characters (Meta's limit) go out as several messages, split at paragraphs or words.
+- Redelivered events are dropped by message id for 24 hours. With `SESSION_DRIVER=redis`, that record lives in Redis and holds across restarts and instances.
+- Graph API replies are retried on 429, 5xx, Meta's rate-limit codes (4, 80007, 130429 and 131056, which come with HTTP 400), timeouts and network errors, with exponential backoff and honoring Meta's `Retry-After` (up to 30 seconds). Each reply gets up to 3 attempts, and each attempt times out after 10 seconds. A menu goes out again as plain text only when Meta refuses its format (codes 100, 131008 and 131009). The codes follow Meta's [error reference](https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes) and were not tested against a live number.
+- Texts over 4096 characters (Meta's limit) go out as several messages, split at line breaks or words.
 - Messages Meta could not deliver (status `failed`) are logged with Meta's error code, without phone number or text.
 
 ### Docker Compose
@@ -275,7 +275,7 @@ flowchart TD
     E -->|ai_reply| J[Answer with AI]
 ```
 
-Node types: `menu`, `input`, `message`, `handoff`, `save_lead` and `ai_reply`. `message` and `save_lead` nodes with a `next` send their text and show the next node right away. When every option of a menu has a `label` (up to 24 characters, no repeats), the Cloud API shows the menu as reply buttons (up to 3 options of 20 characters) or a list (up to 10). A tap sends the option's key, so typing `1` keeps working, and channels without buttons get the text. If Meta refuses the interactive message for its format, the menu goes out as text. To change the answer to images, audio and other media, set `messages.unsupported`. Input validators:
+Node types: `menu`, `input`, `message`, `handoff`, `save_lead` and `ai_reply`. `message` and `save_lead` nodes with a `next` send their text and show the next node right away. When every option of a menu has a `label` (up to 24 characters, no repeats), the Cloud API shows the menu as reply buttons (up to 3 options of 20 characters) or a list (up to 10). A tap sends the option's key, so typing `1` keeps working, and channels without buttons get the text. If Meta refuses the interactive message for its format, the menu goes out as text. Buttons follow the options in ascending order, with `0` (usually "back") last. Answers, trigger words and keywords are compared ignoring case, extra spaces and Unicode form, so `Sim` picks the option `sim`. To change the answer to images, audio and other media, set `messages.unsupported`. Input validators:
 
 | Validator            | Accepts                                                 |
 | -------------------- | ------------------------------------------------------- |
@@ -288,9 +288,9 @@ Node types: `menu`, `input`, `message`, `handoff`, `save_lead` and `ai_reply`. `
 | `phone_br`           | A Brazilian number with 10 or 11 digits, `+55` optional |
 | `date_after:<field>` | A date after the one stored in another lead field       |
 
-Messages can use the collected fields, such as `{{lead.name}}`. The loader refuses: unknown types and validators, unknown keys (a `nxt` instead of `next`), missing required fields, a `next` pointing to a node that does not exist, the id `idle` (and `human_handoff` outside a `handoff` node), lead fields the bot sets itself (`id`, `flowId`, `contactId`, `createdAt`) and `handoff.keywords` without `handoff.node`. A chain of more than 10 nodes without waiting for the contact is treated as a loop and stopped.
+Messages can use the collected fields, such as `{{lead.name}}`. The loader refuses: unknown types and validators, unknown keys (a `nxt` instead of `next`), missing required fields, a `next` pointing to a node that does not exist, the id `idle` (and `human_handoff` outside a `handoff` node), lead fields the bot sets itself (`id`, `flowId`, `contactId`, `createdAt`), field names other than letters without accents, digits and `_` (a placeholder could not read them), blank texts (Meta refuses empty messages), two menu options that differ only in case or spaces, `date_after:<field>` without another input that stores a date in that field, a loop of `message` and `save_lead` nodes, `handoff.keywords` without `handoff.node` and a `handoff.node` that is not a `handoff` node. At runtime, a chain of more than 10 nodes without waiting for the contact (possible through an `ai_reply` with the AI off) is stopped.
 
-The [`$schema`](schemas/flow.schema.json) line gives VS Code and other editors autocompletion, field docs and validation as you type. A test keeps the schema aligned with the loader.
+The [`$schema`](schemas/flow.schema.json) line gives VS Code and other editors autocompletion, field docs and validation as you type. A test keeps the schema aligned with the loader on every rule JSON Schema can express; references between nodes and fields are checked by the loader only.
 
 ### Add a keyword command
 
@@ -332,7 +332,7 @@ Without `next`, the node keeps answering until the contact types a trigger word;
 
 ## Human handoff and leads
 
-The `handoff` node pauses automatic replies for the configured time; any trigger word (`triggerWords`) turns the bot back on earlier. The contact's session lasts at least until the handoff ends, even if `SESSION_TTL_MINUTES` is shorter. The `save_lead` node stores the collected fields in the chosen driver.
+The `handoff` node pauses automatic replies for the configured time, including the rate-limit notice and a repeated handoff keyword, which neither answers nor extends the deadline; any trigger word (`triggerWords`) turns the bot back on earlier. The contact's session lasts at least until the handoff ends, even if `SESSION_TTL_MINUTES` is shorter. The `save_lead` node stores the collected fields in the chosen driver.
 
 ### Leads in PostgreSQL
 
@@ -364,7 +364,7 @@ Without the token the routes answer `401`; without `ADMIN_API_TOKEN` they do not
 - `GET /ready` answers `200` only when the channel is connected and, if the bot uses Redis, Redis answers (readiness). Orchestrators and load balancers should send traffic based on it.
 - On WhatsApp Web, after a disconnect, the client closes the old browser and connects again with increasing waits, up to the configured limit.
 - If the HTTP port cannot be opened (for example, it is in use), the process exits with code 1 so the orchestrator restarts it.
-- On shutdown (`SIGTERM`), the bot stops taking webhooks, finishes the messages it already accepted, including acknowledged webhooks not yet queued (up to 8 seconds), and only then closes the channel, Redis and the database. Slow HTTP connections are cut after 5 seconds and the whole shutdown has a 15-second deadline; if a step fails or the deadline passes, the exit code is 1.
+- On shutdown (`SIGTERM`), the bot stops taking webhooks (on WhatsApp Web, new messages), finishes the messages it already accepted, including acknowledged webhooks not yet queued (up to 8 seconds), and only then closes the channel, Redis and the database. Slow HTTP connections are cut after 5 seconds and the whole shutdown has a 15-second deadline; if a step fails or the deadline passes, the exit code is 1.
 
 ### Metrics
 
