@@ -26,6 +26,27 @@ function setup(overrides: Partial<BotDependencies> = {}) {
 }
 
 describe('createBot', () => {
+    it('sweeps expired sessions and rate limit windows every 5 minutes until stopped', async () => {
+        vi.useFakeTimers();
+        try {
+            const rateLimiter = new InMemoryRateLimiter({ windowMs: 1000, maxMessages: 1 });
+            const { bot, sessions } = setup({ rateLimiter });
+            const sessionSweep = vi.spyOn(sessions, 'sweep');
+            const limiterSweep = vi.spyOn(rateLimiter, 'sweep');
+            await bot.start();
+
+            await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+            expect(sessionSweep).toHaveBeenCalledOnce();
+            expect(limiterSweep).toHaveBeenCalledOnce();
+
+            await bot.stop();
+            await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+            expect(sessionSweep).toHaveBeenCalledOnce();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('replies through the channel using the active flow', async () => {
         const { provider } = setup();
         const message = makeMessage('oi', '5511900000001@c.us');

@@ -53,6 +53,29 @@ describe('flow JSON Schema', () => {
                     },
                 },
             },
+            { ...base, nodes: { a: { type: 'message', message: 'm', nxt: 'a' } } },
+            { ...base, nodes: { a: { type: 'message', message: 'm' } }, trigger: ['oi'] },
+            { ...base, initialStep: 'idle', nodes: { idle: { type: 'message', message: 'm' } } },
+            {
+                ...base,
+                initialStep: 'human_handoff',
+                nodes: { human_handoff: { type: 'message', message: 'm' } },
+            },
+            {
+                ...base,
+                nodes: { a: { type: 'input', message: 'm', field: 'createdAt', next: 'a' } },
+            },
+            {
+                ...base,
+                handoff: { keywords: ['humano'] },
+                nodes: { a: { type: 'message', message: 'm' } },
+            },
+            {
+                ...base,
+                nodes: {
+                    a: { type: 'menu', message: 'm', options: { '1': { next: 'a', title: 'A' } } },
+                },
+            },
         ];
 
         for (const flow of invalid) {
@@ -67,6 +90,6 @@ describe('flow JSON Schema', () => {
             .properties.validator?.anyOf[0].enum;
 
         expect(node.properties.type.enum).toEqual([...NODE_TYPES]);
-        expect(validatorEnum).toEqual(Object.keys(validators));
+        expect(validatorEnum).toEqual([...Object.keys(validators), 'future_date_br']);
     });
 });

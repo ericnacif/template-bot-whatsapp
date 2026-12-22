@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,6 +41,8 @@ describe('leadStore', () => {
                 lead('lead-1', { name: 'Eric' }),
                 lead('lead-2', { name: 'Ana' }),
             ]);
+            // Contact data: readable by the process owner only.
+            expect((await fs.stat(filePath)).mode & 0o777).toBe(0o600);
         } finally {
             await fs.rm(directory, { recursive: true, force: true });
         }
@@ -63,6 +65,27 @@ describe('leadStore', () => {
             expect(await store.list({ limit: 10 })).toEqual([]);
             for (const item of [older, newest, newer]) await store.save(item);
             expect(await store.list({ limit: 2, flowId: 'flow' })).toEqual([newest, older]);
+        } finally {
+            await fs.rm(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('skips lines that are not leads and keeps only the newest past the limit', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bot-leads-'));
+        const filePath = path.join(directory, 'leads.ndjson');
+        const many = Array.from({ length: 30 }, (_, index) =>
+            lead(`l${String(index).padStart(2, '0')}`, {
+                createdAt: `2026-12-01T00:00:${String(index).padStart(2, '0')}.000Z`,
+            }),
+        );
+        const lines = [...many.map((item) => JSON.stringify(item)), '{"id":', '{"other":1}', ''];
+        await fs.writeFile(filePath, lines.join('\n'));
+
+        try {
+            const store = new FileLeadStore({ filePath });
+            expect(await store.list({ limit: 3 })).toEqual(many.slice(-3).reverse());
+            expect(String(vi.mocked(console.warn).mock.calls[0]?.[0])).toContain('"skipped":2');
         } finally {
             await fs.rm(directory, { recursive: true, force: true });
         }

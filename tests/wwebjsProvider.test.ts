@@ -61,6 +61,25 @@ describe('WwebjsProvider', () => {
         expect(handler.mock.calls[1]?.[0]).not.toHaveProperty('unsupportedType');
     });
 
+    it('flags types it does not know, such as albums and video notes, and drops system events', async () => {
+        const handler = vi.fn().mockResolvedValue(undefined);
+        provider.onMessage(handler);
+        await provider.start();
+
+        client.emit('message', { ...makeMessage(''), type: 'album' });
+        client.emit('message', { ...makeMessage(''), type: 'ptv' });
+        client.emit('message', { ...makeMessage(''), type: 'e2e_notification' });
+        client.emit('message', { ...makeMessage(''), type: 'revoked' });
+        client.emit('message', { ...makeMessage('2'), type: 'list_response' });
+
+        expect(
+            handler.mock.calls.map(
+                ([message]) => (message as { unsupportedType?: string }).unsupportedType,
+            ),
+        ).toEqual(['album', 'ptv', undefined]);
+        expect(handler.mock.calls[2]?.[0]).toMatchObject({ body: '2' });
+    });
+
     it('does not forward status posts or broadcasts, even as media', async () => {
         const handler = vi.fn().mockResolvedValue(undefined);
         provider.onMessage(handler);

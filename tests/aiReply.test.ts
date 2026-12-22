@@ -6,7 +6,7 @@ import { AiUnavailableError } from '../src/ai/provider.ts';
 import { validateFlow } from '../src/config/flowLoader.ts';
 import { configurableFlow } from '../src/flows/configurableFlow.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
-import { MESSAGES } from '../src/utils/messages.ts';
+import { flowMessages, MESSAGES } from '../src/utils/messages.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 import { makeMessage } from './helpers.ts';
 
@@ -118,7 +118,7 @@ describe('node ai_reply', () => {
         await send('oi', { flow });
 
         expect(await send('1', { flow })).toEqual([MESSAGES.aiUnavailable]);
-        expect(await send('qualquer coisa', { flow })).toEqual([MESSAGES.noContext]);
+        expect(await send('qualquer coisa', { flow })).toEqual([flowMessages('oi').noContext]);
     });
 
     it('when AI fails mid-conversation, tells the contact and logs only the cause', async () => {

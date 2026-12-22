@@ -1,7 +1,12 @@
 node_modules/
 .wwebjs_auth/
 .wwebjs_cache/
+# Local settings and secrets; .env.example is the documented template.
 .env
+.env.*
+!.env.example
 coverage/
 data/
 dist/
+# Redis snapshot written when redis-server runs from the project folder.
+dump.rdb

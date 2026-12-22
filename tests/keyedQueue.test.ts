@@ -74,3 +74,25 @@ describe('KeyedQueue', () => {
         expect(queue.size()).toBe(0);
     });
 });
+
+describe('KeyedQueue sizes', () => {
+    it('counts messages, not contacts', async () => {
+        const queue = new KeyedQueue();
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const tasks = [
+            queue.enqueue('a', () => gate),
+            queue.enqueue('a', () => gate),
+            queue.enqueue('b', () => gate),
+        ];
+
+        expect(queue.size()).toBe(3);
+        expect(queue.keys()).toBe(2);
+        release();
+        await Promise.all(tasks);
+        expect(queue.size()).toBe(0);
+        expect(queue.keys()).toBe(0);
+    });
+});

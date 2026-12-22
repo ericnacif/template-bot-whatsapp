@@ -21,6 +21,8 @@ const MIGRATION_FILE = /^(\d{4})_[\w-]+\.sql$/;
 export async function runMigrations(pool: pg.Pool, directory: string): Promise<string[]> {
     const files = (await fs.readdir(directory)).filter((file) => MIGRATION_FILE.test(file)).sort();
     const client = await pool.connect();
+    // Set when the connection may be unusable; it is then destroyed instead of going back to the pool.
+    let broken = false;
 
     try {
         await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
@@ -48,7 +50,11 @@ export async function runMigrations(pool: pg.Pool, directory: string): Promise<s
                 ]);
                 await client.query('COMMIT');
             } catch (error) {
-                await client.query('ROLLBACK');
+                // If the connection itself failed, ROLLBACK fails too; the original error is the
+                // one worth reporting.
+                await client.query('ROLLBACK').catch(() => {
+                    broken = true;
+                });
                 throw new Error(`Migration ${file} failed: ${errorMessage(error)}`, {
                     cause: error,
                 });
@@ -60,8 +66,9 @@ export async function runMigrations(pool: pg.Pool, directory: string): Promise<s
         return appliedNow;
     } finally {
         await client.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY]).catch(() => {
-            /* the connection dropped; Postgres releases the lock by itself */
+            // The connection dropped; Postgres releases the lock by itself.
+            broken = true;
         });
-        client.release();
+        client.release(broken);
     }
 }

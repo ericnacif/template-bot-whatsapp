@@ -6,7 +6,9 @@
     "type": "object",
     "required": ["id", "initialStep", "nodes"],
     "properties": {
-        "$schema": { "type": "string" },
+        "$schema": {
+            "type": "string"
+        },
         "id": {
             "type": "string",
             "minLength": 1,
@@ -23,7 +25,9 @@
         },
         "triggerWords": {
             "type": "array",
-            "items": { "type": "string" },
+            "items": {
+                "type": "string"
+            },
             "description": "Words that restart the flow, compared case-insensitively."
         },
         "messages": {
@@ -37,7 +41,8 @@
                     "type": "string",
                     "description": "Reply to images, audio and other messages the bot cannot read."
                 }
-            }
+            },
+            "additionalProperties": false
         },
         "handoff": {
             "type": "object",
@@ -47,19 +52,53 @@
                     "minLength": 1,
                     "description": "`handoff` node entered by the keywords below."
                 },
-                "keywords": { "type": "array", "items": { "type": "string" } },
-                "durationMinutes": { "$ref": "#/$defs/positiveNumber" }
+                "keywords": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "durationMinutes": {
+                    "$ref": "#/$defs/positiveNumber"
+                }
+            },
+            "additionalProperties": false,
+            "dependentRequired": {
+                "keywords": ["node"]
             }
         },
         "nodes": {
             "type": "object",
             "minProperties": 1,
-            "additionalProperties": { "$ref": "#/$defs/node" }
+            "additionalProperties": {
+                "$ref": "#/$defs/node"
+            },
+            "propertyNames": {
+                "not": {
+                    "const": "idle"
+                },
+                "description": "`idle` is reserved by the engine; `human_handoff` may only name a handoff node."
+            },
+            "properties": {
+                "human_handoff": {
+                    "properties": {
+                        "type": {
+                            "const": "handoff"
+                        }
+                    }
+                }
+            }
         }
     },
     "$defs": {
-        "positiveNumber": { "type": "number", "exclusiveMinimum": 0 },
-        "nodeId": { "type": "string", "minLength": 1 },
+        "positiveNumber": {
+            "type": "number",
+            "exclusiveMinimum": 0
+        },
+        "nodeId": {
+            "type": "string",
+            "minLength": 1
+        },
         "message": {
             "type": "string",
             "description": "Text sent when the node is entered. Accepts `{{ lead.field }}` placeholders."
@@ -71,11 +110,19 @@
                 "type": {
                     "enum": ["menu", "input", "message", "handoff", "save_lead", "ai_reply"]
                 },
-                "message": { "$ref": "#/$defs/message" }
+                "message": {
+                    "$ref": "#/$defs/message"
+                }
             },
             "allOf": [
                 {
-                    "if": { "properties": { "type": { "const": "menu" } } },
+                    "if": {
+                        "properties": {
+                            "type": {
+                                "const": "menu"
+                            }
+                        }
+                    },
                     "then": {
                         "required": ["options"],
                         "properties": {
@@ -87,54 +134,114 @@
                                     "type": "object",
                                     "required": ["next"],
                                     "properties": {
-                                        "next": { "$ref": "#/$defs/nodeId" },
+                                        "next": {
+                                            "$ref": "#/$defs/nodeId"
+                                        },
                                         "label": {
                                             "type": "string",
                                             "minLength": 1,
                                             "maxLength": 24,
                                             "description": "Title of the tappable button or list row. When every option has one, the Cloud API shows the menu as buttons (up to 3 options of 20 characters) or a list (up to 10)."
                                         }
-                                    }
+                                    },
+                                    "additionalProperties": false
                                 }
                             },
-                            "invalidMessage": { "type": "string" }
+                            "invalidMessage": {
+                                "type": "string"
+                            }
                         }
                     }
                 },
                 {
-                    "if": { "properties": { "type": { "const": "input" } } },
+                    "if": {
+                        "properties": {
+                            "type": {
+                                "const": "input"
+                            }
+                        }
+                    },
                     "then": {
                         "required": ["field", "next"],
                         "properties": {
                             "field": {
                                 "type": "string",
                                 "minLength": 1,
-                                "description": "Lead field that stores the answer."
+                                "description": "Lead field that stores the answer. `id`, `flowId`, `contactId` and `createdAt` are set by the bot.",
+                                "not": {
+                                    "enum": ["id", "flowId", "contactId", "createdAt"]
+                                }
                             },
-                            "next": { "$ref": "#/$defs/nodeId" },
+                            "next": {
+                                "$ref": "#/$defs/nodeId"
+                            },
                             "validator": {
-                                "description": "`non_empty` when omitted.",
+                                "description": "`non_empty` when omitted. `positive_integer` accepts 1 to 9999, `max:<n>` 1 to n, `date_br` any real DD/MM/YYYY date, `future_date_br` today or later, `date_after:<field>` a date after the one stored in that lead field.",
                                 "anyOf": [
-                                    { "enum": ["non_empty", "positive_integer", "date_br"] },
-                                    { "type": "string", "pattern": "^date_after:.+$" }
+                                    {
+                                        "enum": [
+                                            "non_empty",
+                                            "positive_integer",
+                                            "date_br",
+                                            "future_date_br"
+                                        ]
+                                    },
+                                    {
+                                        "type": "string",
+                                        "pattern": "^date_after:.+$"
+                                    },
+                                    {
+                                        "type": "string",
+                                        "pattern": "^max:[1-9][0-9]*$"
+                                    }
                                 ]
                             },
-                            "invalidMessage": { "type": "string" }
+                            "invalidMessage": {
+                                "type": "string"
+                            }
                         }
                     }
                 },
                 {
-                    "if": { "properties": { "type": { "enum": ["message", "save_lead"] } } },
-                    "then": { "properties": { "next": { "$ref": "#/$defs/nodeId" } } }
-                },
-                {
-                    "if": { "properties": { "type": { "const": "handoff" } } },
+                    "if": {
+                        "properties": {
+                            "type": {
+                                "enum": ["message", "save_lead"]
+                            }
+                        }
+                    },
                     "then": {
-                        "properties": { "durationMinutes": { "$ref": "#/$defs/positiveNumber" } }
+                        "properties": {
+                            "next": {
+                                "$ref": "#/$defs/nodeId"
+                            }
+                        }
                     }
                 },
                 {
-                    "if": { "properties": { "type": { "const": "ai_reply" } } },
+                    "if": {
+                        "properties": {
+                            "type": {
+                                "const": "handoff"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "durationMinutes": {
+                                "$ref": "#/$defs/positiveNumber"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "type": {
+                                "const": "ai_reply"
+                            }
+                        }
+                    },
                     "then": {
                         "required": ["instructions"],
                         "properties": {
@@ -143,12 +250,18 @@
                                 "minLength": 1,
                                 "description": "Context and limits given to the model."
                             },
-                            "next": { "$ref": "#/$defs/nodeId" },
-                            "fallbackMessage": { "type": "string" }
+                            "next": {
+                                "$ref": "#/$defs/nodeId"
+                            },
+                            "fallbackMessage": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
-            ]
+            ],
+            "unevaluatedProperties": false
         }
-    }
+    },
+    "additionalProperties": false
 }

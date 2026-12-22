@@ -56,12 +56,41 @@ export interface CloudApiProviderOptions extends CloudApiCredentials {
 /** Error from the Graph API, with the HTTP status when there was a response. */
 export class GraphApiError extends Error {
     readonly status: number | undefined;
+    /** Meta's own error code (`error.code` in the body), when the response had one. */
+    readonly code: number | undefined;
 
-    constructor(message: string, status?: number) {
+    constructor(message: string, status?: number, code?: number) {
         super(message);
         this.name = 'GraphApiError';
         this.status = status;
+        this.code = code;
     }
+}
+
+/** Reads `error.code` from a Graph API error body. */
+function graphErrorCode(body: string): number | undefined {
+    try {
+        const parsed: unknown = JSON.parse(body);
+        const code = isRecord(parsed) && isRecord(parsed.error) ? parsed.error.code : undefined;
+        return typeof code === 'number' ? code : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Outside the 24-hour customer service window, Meta refuses any free-form message. */
+const OUTSIDE_SERVICE_WINDOW = 131047;
+
+/**
+ * Whether Meta refused the interactive message for its format (a 400), so the same menu as plain
+ * text can go through. Auth errors, the 24-hour window and the like would fail as text too.
+ */
+function isFormatRejection(error: unknown): error is GraphApiError {
+    return (
+        error instanceof GraphApiError &&
+        error.status === 400 &&
+        error.code !== OUTSIDE_SERVICE_WINDOW
+    );
 }
 
 /** 429 (rate limit) and 5xx are transient; other 4xx mean the request itself is wrong. */
@@ -210,8 +239,9 @@ function readMessage(value: unknown): CloudInboundMessage | undefined {
         else return { from, id, body: '', unsupportedType: 'interactive' };
     } else if (type === 'button') {
         body = stringField(value.button, 'payload') ?? stringField(value.button, 'text');
-    } else if (type === 'reaction' || type === 'system') {
-        // Reactions and system notices (such as a number change) need no answer.
+    } else if (type === 'reaction' || type === 'system' || type === 'request_welcome') {
+        // Reactions, system notices (such as a number change) and the event Meta sends when a
+        // contact opens the chat for the first time: nobody typed anything, so no answer.
         return undefined;
     } else {
         return { from, id, body: '', unsupportedType: type };
@@ -245,6 +275,27 @@ export function extractMessages(payload: unknown, phoneNumberId?: string): Cloud
         })
         .map(readMessage)
         .filter((message) => message !== undefined);
+}
+
+/**
+ * Logs replies Meta could not deliver (status `failed`), with Meta's error code and title only:
+ * no phone number, no text. Other statuses (sent, delivered, read) are ignored.
+ */
+export function logFailedDeliveries(payload: unknown): void {
+    if (!isRecord(payload)) return;
+    for (const entry of asArray(payload.entry)) {
+        for (const change of isRecord(entry) ? asArray(entry.changes) : []) {
+            if (!isRecord(change) || !isRecord(change.value)) continue;
+            for (const status of asArray(change.value.statuses)) {
+                if (!isRecord(status) || status.status !== 'failed') continue;
+                const [error] = asArray(status.errors);
+                logWarn('cloud_delivery_failed', {
+                    code: isRecord(error) ? error.code : undefined,
+                    title: isRecord(error) ? error.title : undefined,
+                });
+            }
+        }
+    }
 }
 
 /** Meta rejects text messages longer than this. */
@@ -375,12 +426,8 @@ export class CloudApiProvider implements MessagingProvider {
                 interactive,
             });
         } catch (error) {
-            const rejected =
-                error instanceof GraphApiError &&
-                error.status !== undefined &&
-                !isRetryableStatus(error.status);
-            if (!rejected) throw error;
-            logWarn('interactive_menu_rejected', { status: error.status });
+            if (!isFormatRejection(error)) throw error;
+            logWarn('interactive_menu_rejected', { status: error.status, code: error.code });
             await this.sendText(to, body);
         }
     }
@@ -412,10 +459,11 @@ export class CloudApiProvider implements MessagingProvider {
                     await response.body?.cancel();
                     return;
                 }
-                const detail = (await response.text()).slice(0, 300);
+                const text = await response.text();
                 error = new GraphApiError(
-                    `Graph API answered ${String(response.status)}: ${detail}`,
+                    `Graph API answered ${String(response.status)}: ${text.slice(0, 300)}`,
                     response.status,
+                    graphErrorCode(text),
                 );
                 if (!isRetryableStatus(response.status)) throw error;
                 waitMs = retryAfterMs(response.headers.get('retry-after'));
@@ -497,6 +545,7 @@ export class CloudApiProvider implements MessagingProvider {
         // Meta resends events that are not acknowledged quickly, so processing continues
         // after the 200.
         sendJson(response, 200, { status: 'received' });
+        logFailedDeliveries(payload);
         for (const message of extractMessages(payload, this.credentials.phoneNumberId)) {
             const task = this.dispatch(message);
             this.pending.add(task);

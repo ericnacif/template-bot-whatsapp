@@ -11,23 +11,34 @@ import { installPuppeteerCompat } from './puppeteerCompat.ts';
 /** A whatsapp-web.js message: the bot's fields plus its `type` (`chat` for text). */
 export type WwebjsMessage = IncomingMessage & { readonly type?: string };
 
-/** Message types a person sends that the bot cannot read; they get the unsupported notice. */
-const UNSUPPORTED_TYPES = new Set([
-    'image',
-    'video',
-    'audio',
-    'ptt',
-    'document',
-    'sticker',
-    'location',
-    'vcard',
-    'multi_vcard',
-    'poll_creation',
+/** Types whose `body` is what the contact typed or tapped. */
+const TEXT_TYPES = new Set(['chat', 'buttons_response', 'list_response', 'template_button_reply']);
+
+/** Events WhatsApp delivers as messages that nobody typed: never answered. */
+const SYSTEM_TYPES = new Set([
+    'revoked',
+    'unknown',
+    'reaction',
+    'protocol',
+    'ciphertext',
+    'debug',
+    'call_log',
+    'e2e_notification',
+    'notification',
+    'notification_template',
+    'broadcast_notification',
+    'group_notification',
+    'gp2',
 ]);
 
-/** Media (even with a caption) is flagged like on the Cloud API, so a caption is not a choice. */
-function toIncoming(message: WwebjsMessage): IncomingMessage {
-    if (message.type === undefined || !UNSUPPORTED_TYPES.has(message.type)) return message;
+/**
+ * Text passes as it is; system events are dropped (`undefined`); anything else a person sends
+ * (media, albums, video notes, events, polls, types WhatsApp adds later) is flagged like on the
+ * Cloud API, so the bot says it only reads text and a caption is never taken as a choice.
+ */
+function toIncoming(message: WwebjsMessage): IncomingMessage | undefined {
+    if (message.type === undefined || TEXT_TYPES.has(message.type)) return message;
+    if (SYSTEM_TYPES.has(message.type)) return undefined;
     return {
         from: message.from,
         body: '',
@@ -153,7 +164,7 @@ export class WwebjsProvider implements MessagingProvider {
         // Groups, status updates, channels and our own messages are not customer conversations.
         this.client.on('message', (raw) => {
             const message = toIncoming(raw);
-            if (shouldIgnore(message)) return;
+            if (!message || shouldIgnore(message)) return;
             void this.handler?.(message);
         });
     }

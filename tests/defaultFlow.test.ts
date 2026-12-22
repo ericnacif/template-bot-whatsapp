@@ -4,7 +4,7 @@ import { configurableFlow } from '../src/flows/configurableFlow.ts';
 import type { IncomingMessage } from '../src/domain/types.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
-import { MESSAGES } from '../src/utils/messages.ts';
+import { flowMessages } from '../src/utils/messages.ts';
 import { makeMessage } from './helpers.ts';
 
 // Expected texts come from the active flow itself, so the test does not duplicate content.
@@ -60,6 +60,7 @@ describe('default flow (config/flows/default.json)', () => {
 
         const invalid = makeMessage('99', user);
         await mainMenuFlow(invalid);
-        expect(invalid.reply).toHaveBeenCalledWith(MESSAGES.invalidOption);
+        expect(invalid.reply).toHaveBeenCalledWith(flowMessages('oi').invalidOption);
+        expect(invalid.reply.mock.calls[0]?.[0]).toContain('digite *oi*');
     });
 });

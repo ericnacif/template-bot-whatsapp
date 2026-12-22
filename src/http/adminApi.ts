@@ -13,6 +13,8 @@ export interface AdminApiOptions {
     token: string;
     leads: LeadStore;
     sessions: SessionStore;
+    /** The flow's handoff length, so the panel can show how much of it is left. */
+    handoffMinutes?: number;
     now?: () => number;
 }
 
@@ -41,6 +43,7 @@ export function createAdminRoutes({
     token,
     leads,
     sessions,
+    handoffMinutes = 60,
     now = () => Date.now(),
 }: AdminApiOptions): HttpRoute[] {
     const isAuthorized = bearerTokenMatcher(token, 'ADMIN_API_TOKEN');
@@ -88,6 +91,8 @@ export function createAdminRoutes({
                     handoffs: handoffs.map(({ contactId, until }) => ({
                         contactId,
                         until: new Date(until).toISOString(),
+                        // A node may set a longer handoff than the flow's; never past 100%.
+                        durationMinutes: Math.max(handoffMinutes, Math.ceil((until - at) / 60_000)),
                     })),
                 });
             }),

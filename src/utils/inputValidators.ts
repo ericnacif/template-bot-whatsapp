@@ -2,21 +2,40 @@ import type { LeadData } from '../domain/types.ts';
 
 type Validator = (value: string) => boolean;
 
+/** Upper bound of `positive_integer`: anything larger is a typo, not a real quantity. */
+const MAX_POSITIVE_INTEGER = 9999;
+
 export const validators = {
     non_empty(value) {
-        return value.trim().length >= 2;
+        return value.trim() !== '';
     },
     positive_integer(value) {
-        return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 50;
+        return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= MAX_POSITIVE_INTEGER;
     },
     date_br(value) {
         return parseDateBr(value) !== null;
     },
 } satisfies Record<string, Validator>;
 
-export type ValidatorName = keyof typeof validators | `date_after:${string}`;
+export type ValidatorName =
+    keyof typeof validators | 'future_date_br' | `date_after:${string}` | `max:${number}`;
 
 const DATE_AFTER_PREFIX = 'date_after:';
+const MAX_PREFIX = 'max:';
+
+/** Today at 00:00 UTC, by the calendar in Brazil (where the `DD/MM/YYYY` answers come from). */
+function todayInBrazil(now: number): number {
+    const [day, month, year] = new Intl.DateTimeFormat('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+    })
+        .format(now)
+        .split('/')
+        .map(Number) as [number, number, number];
+    return Date.UTC(year, month - 1, day);
+}
 
 function hasValidator(name: string): name is keyof typeof validators {
     return Object.hasOwn(validators, name);
@@ -50,15 +69,30 @@ export function dateBrToTimestamp(value: string | undefined): number | null {
 export function isKnownValidator(name: unknown): name is ValidatorName {
     if (typeof name !== 'string') return false;
     if (name.startsWith(DATE_AFTER_PREFIX)) return name.length > DATE_AFTER_PREFIX.length;
-    return hasValidator(name);
+    if (name.startsWith(MAX_PREFIX)) return /^max:[1-9]\d*$/.test(name);
+    return name === 'future_date_br' || hasValidator(name);
 }
 
 export function validateInput(
     value: string,
     validatorName = 'non_empty',
-    context: { lead?: LeadData } = {},
+    context: { lead?: LeadData; now?: number } = {},
 ): boolean {
     const normalizedValue = value.trim();
+
+    if (validatorName === 'future_date_br') {
+        const timestamp = parseDateBr(normalizedValue);
+        return timestamp !== null && timestamp >= todayInBrazil(context.now ?? Date.now());
+    }
+
+    if (validatorName.startsWith(MAX_PREFIX)) {
+        const max = Number(validatorName.slice(MAX_PREFIX.length));
+        return (
+            /^\d+$/.test(normalizedValue) &&
+            Number(normalizedValue) >= 1 &&
+            Number(normalizedValue) <= max
+        );
+    }
 
     if (validatorName.startsWith(DATE_AFTER_PREFIX)) {
         const field = validatorName.slice(DATE_AFTER_PREFIX.length);

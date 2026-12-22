@@ -77,7 +77,7 @@ describe('validateFlow', () => {
     it('rejects an input node with an unknown validator on load', () => {
         const file = writeTempFlow(inputFlow({ field: 'name', validator: 'cpf' }));
         expect(() => loadFlow(file)).toThrow(
-            'Node "ask" uses the unknown validator "cpf". Use one of: non_empty, positive_integer, date_br, date_after:<field>.',
+            'Node "ask" uses the unknown validator "cpf". Use one of: non_empty, positive_integer, date_br, future_date_br, max:<n>, date_after:<field>.',
         );
     });
 
@@ -117,6 +117,15 @@ describe('validateFlow', () => {
         [{ start: { type: 'handoff', message: 'Aguarde', durationMinutes: 0 } }, /positive number/],
         [{ start: { type: 'message', message: 'Oi', next: 'missing' } }, /does not exist/],
         [{ start: { type: 'carousel', message: 'Oi' } }, /invalid type/],
+        [{ start: { type: 'message', message: 'Oi', nxt: 'start' } }, /unknown key "nxt"/],
+        [
+            { start: { type: 'input', message: 'Nome?', field: 'id', next: 'start' } },
+            /set by the bot/,
+        ],
+        [
+            { start: { type: 'message', message: 'Oi' }, idle: { type: 'message', message: 'x' } },
+            /reserved/,
+        ],
     ])('rejects nodes with invalid fields (%#)', (nodes, error) => {
         expect(() => validateFlow({ id: 'broken', initialStep: 'start', nodes })).toThrow(error);
     });
@@ -134,6 +143,22 @@ describe('validateFlow', () => {
                 nodes,
             }),
         ).toThrow(/keywords/);
+        expect(() =>
+            validateFlow({
+                id: 'broken',
+                initialStep: 'start',
+                handoff: { keywords: ['humano'] },
+                nodes,
+            }),
+        ).toThrow(/need a "node"/);
+        expect(() =>
+            validateFlow({
+                id: 'broken',
+                initialStep: 'start',
+                messages: { noContex: 'x' },
+                nodes,
+            }),
+        ).toThrow(/unknown key "noContex"/);
     });
 
     it('accepts menu labels of up to 24 characters and rejects longer or empty ones', () => {

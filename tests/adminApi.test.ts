@@ -67,7 +67,12 @@ describe('Admin read API', () => {
     it('lists leads with the token, with a limit and a flow filter', async () => {
         const leads = new MemoryLeadStore();
         await leads.save(lead);
-        await leads.save({ ...lead, id: 'other', flowId: 'default', createdAt: NOW.toString() });
+        await leads.save({
+            ...lead,
+            id: 'other',
+            flowId: 'default',
+            createdAt: new Date(NOW).toISOString(),
+        });
         const { get } = await serve(leads);
 
         const response = await get('/api/leads?flow=pousada-serra-verde');
@@ -83,6 +88,23 @@ describe('Admin read API', () => {
         }
     });
 
+    it('returns the newest 50 leads when no limit is given', async () => {
+        const leads = new MemoryLeadStore();
+        for (let index = 0; index < 60; index += 1) {
+            const minute = String(index).padStart(2, '0');
+            await leads.save({
+                ...lead,
+                id: `lead-${minute}`,
+                createdAt: `2026-12-21T10:${minute}:00.000Z`,
+            });
+        }
+        const { get } = await serve(leads);
+
+        const body = (await (await get('/api/leads')).json()) as { leads: Lead[] };
+        expect(body.leads).toHaveLength(50);
+        expect(body.leads[0]?.id).toBe('lead-59');
+    });
+
     it('lists the active human handoffs', async () => {
         const { get, sessions } = await serve();
         await sessions.set('5511900000402@c.us', {
@@ -95,7 +117,13 @@ describe('Admin read API', () => {
 
         expect(await response.json()).toEqual({
             generatedAt: '2026-12-21T15:00:00.000Z',
-            handoffs: [{ contactId: '5511900000402@c.us', until: '2026-12-21T15:30:00.000Z' }],
+            handoffs: [
+                {
+                    contactId: '5511900000402@c.us',
+                    until: '2026-12-21T15:30:00.000Z',
+                    durationMinutes: 60,
+                },
+            ],
         });
     });
 

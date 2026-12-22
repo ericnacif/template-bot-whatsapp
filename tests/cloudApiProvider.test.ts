@@ -91,6 +91,64 @@ describe('CloudApiProvider', () => {
         expect(await response.text()).toBe('1158201444');
     });
 
+    it('refuses verification when hub.mode is not subscribe', async () => {
+        const query =
+            'hub.mode=unsubscribe&hub.verify_token=token-de-verificacao&hub.challenge=1158201444';
+        const response = await fetch(`${baseUrl}/webhook?${query}`);
+        expect(response.status).toBe(403);
+    });
+
+    it('acknowledges the webhook before the reply is sent', async () => {
+        let release: (response: Response) => void = () => undefined;
+        fetchMock.mockImplementationOnce(
+            () =>
+                new Promise<Response>((resolve) => {
+                    release = resolve;
+                }),
+        );
+
+        const response = await postWebhook(fixture, sign(fixture));
+
+        expect(response.status).toBe(200);
+        await waitForGraphCalls(1);
+        release(graphOk());
+        await provider.drain();
+    });
+
+    it('logs failed deliveries with the error code only', async () => {
+        const payload = JSON.stringify({
+            object: 'whatsapp_business_account',
+            entry: [
+                {
+                    changes: [
+                        {
+                            field: 'messages',
+                            value: {
+                                metadata: { phone_number_id: credentials.phoneNumberId },
+                                statuses: [
+                                    { status: 'delivered', recipient_id: '5511999999999' },
+                                    {
+                                        status: 'failed',
+                                        recipient_id: '5511999999999',
+                                        errors: [{ code: 131047, title: 'Re-engagement message' }],
+                                    },
+                                ],
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+
+        expect((await postWebhook(payload, sign(payload))).status).toBe(200);
+
+        const logged = vi.mocked(console.warn).mock.calls.map(([line]) => String(line));
+        const failures = logged.filter((line) => line.includes('cloud_delivery_failed'));
+        expect(failures).toHaveLength(1);
+        expect(failures[0]).toContain('131047');
+        expect(failures[0]).not.toContain('5511999999999');
+    });
+
     it('refuses verification with a wrong token (403)', async () => {
         const query = 'hub.mode=subscribe&hub.verify_token=errado&hub.challenge=1158201444';
         const response = await fetch(`${baseUrl}/webhook?${query}`);
@@ -269,7 +327,7 @@ describe('extractMessages', () => {
         expect(extractMessages(quickReply({ text: 'Ver menu' }))[0]?.body).toBe('Ver menu');
     });
 
-    it('flags media as unsupported and ignores reactions', () => {
+    it('flags media as unsupported and ignores reactions and the first-open event', () => {
         expect(extractMessages(readFixture('cloud-image-message'))).toEqual([
             expect.objectContaining({ body: '', unsupportedType: 'image' }),
         ]);
@@ -296,6 +354,11 @@ describe('extractMessages', () => {
             ],
         };
         expect(extractMessages(reaction)).toEqual([]);
+        const welcome = structuredClone(reaction);
+        const message = welcome.entry[0]?.changes[0]?.value.messages[0] as Record<string, unknown>;
+        message.type = 'request_welcome';
+        delete message.reaction;
+        expect(extractMessages(welcome)).toEqual([]);
     });
 
     it('keeps only messages sent to the configured number', () => {
@@ -463,8 +526,8 @@ describe('cloudCredentialsFromConfig', () => {
 });
 
 describe('CloudApiProvider Graph API retries', () => {
-    const graphError = (status: number, headers: Record<string, string> = {}) =>
-        new Response('{"error":{}}', { status, headers });
+    const graphError = (status: number, headers: Record<string, string> = {}, code?: number) =>
+        new Response(JSON.stringify({ error: { code } }), { status, headers });
 
     function makeProvider(
         fetchMock: typeof fetch,
@@ -619,6 +682,21 @@ describe('CloudApiProvider Graph API retries', () => {
             ([, init]) => JSON.parse(init?.body as string) as { type: string },
         );
         expect(bodies.map(({ type }) => type)).toEqual(['interactive', 'text']);
+    });
+
+    it.each([
+        ['an auth error', 401, undefined],
+        ['the 24-hour window', 400, 131047],
+    ])('does not repeat the menu as text after %s', async (_name, status, code) => {
+        const fetchMock = vi
+            .fn<typeof fetch>()
+            .mockImplementation(async () => graphError(status, {}, code));
+        const { provider } = makeProvider(fetchMock);
+
+        await expect(
+            provider.sendMenu('5511999999999', 'Escolha', [{ id: '1', title: 'A' }]),
+        ).rejects.toMatchObject({ status, code });
+        expect(fetchMock).toHaveBeenCalledOnce();
     });
 
     it('does not fall back to text when the interactive send failed for a transient reason', async () => {

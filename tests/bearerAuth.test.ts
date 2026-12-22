@@ -15,6 +15,11 @@ describe('bearerTokenMatcher', () => {
         expect(matches(request(`Bearer ${TOKEN}`))).toBe(true);
     });
 
+    it('reads the scheme case-insensitively, as RFC 9110 requires', () => {
+        expect(matches(request(`bearer ${TOKEN}`))).toBe(true);
+        expect(matches(request(`BEARER  ${TOKEN}`))).toBe(true);
+    });
+
     it('rejects a missing header, another scheme and a wrong token', () => {
         expect(matches(request())).toBe(false);
         expect(matches(request(`Basic ${TOKEN}`))).toBe(false);

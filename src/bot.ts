@@ -4,6 +4,7 @@ import { defaultConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { loadFlow } from './config/flowLoader.ts';
 import type { IncomingMessage, LeadStore, SessionStore } from './domain/types.ts';
+import { DEFAULT_HANDOFF_MINUTES } from './flows/configurableFlow.ts';
 import { createRouter } from './flows/router.ts';
 import type { MessageRouter } from './flows/router.ts';
 import type { Flow } from './flows/types.ts';
@@ -77,10 +78,12 @@ export function createBot(
             token: config.metrics.token,
             countActiveHandoffs: async () => (await sessions.activeHandoffs(Date.now())).length,
         });
+    // A test that injects its own router needs no flow file.
+    const flow = overrides.flow ?? (overrides.router ? undefined : loadFlow(config.bot.flowFile));
     const router =
         overrides.router ??
         createRouter({
-            flow: overrides.flow ?? loadFlow(config.bot.flowFile),
+            flow: flow ?? loadFlow(config.bot.flowFile),
             sessions,
             leads,
             ai: 'ai' in overrides ? overrides.ai : createAiProvider(config),
@@ -156,7 +159,14 @@ export function createBot(
 
     const routes: HttpRoute[] = [metrics.route];
     if (config.admin.apiToken !== undefined) {
-        routes.push(...createAdminRoutes({ token: config.admin.apiToken, leads, sessions }));
+        routes.push(
+            ...createAdminRoutes({
+                token: config.admin.apiToken,
+                leads,
+                sessions,
+                handoffMinutes: flow?.handoff?.durationMinutes ?? DEFAULT_HANDOFF_MINUTES,
+            }),
+        );
     }
 
     return {

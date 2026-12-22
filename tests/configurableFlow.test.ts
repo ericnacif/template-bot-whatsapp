@@ -337,3 +337,57 @@ describe('configurableFlow — chaining, handoff expiry and lead reset', () => {
         expect((await sessions.get(user)).lead).toEqual({});
     });
 });
+
+describe('configurableFlow — default texts', () => {
+    const dependencies = () => ({
+        sessions: new InMemorySessionStore(),
+        leads: new MemoryLeadStore(),
+    });
+
+    it('asks again in its own words when an input fails validation', async () => {
+        const custom = validateFlow({
+            id: 'f',
+            initialStep: 'ask',
+            triggerWords: ['começar'],
+            nodes: {
+                ask: {
+                    type: 'input',
+                    message: 'Quantas pessoas?',
+                    field: 'guests',
+                    next: 'done',
+                    validator: 'positive_integer',
+                },
+                done: { type: 'message', message: 'Ok' },
+            },
+        });
+        const deps = dependencies();
+        const user = '5511900000777@c.us';
+        await configurableFlow(makeMessage('começar', user), { flow: custom, ...deps });
+        const invalid = makeMessage('muitas', user);
+        await configurableFlow(invalid, { flow: custom, ...deps });
+
+        expect(invalid.reply.mock.calls[0]?.[0]).toMatch(/Não consegui entender/);
+        expect(invalid.reply.mock.calls[0]?.[0]).not.toMatch(/número da opção/);
+    });
+
+    it('quotes the flow trigger word, or none when the flow has no trigger', async () => {
+        const withTrigger = validateFlow({
+            id: 'f',
+            initialStep: 'a',
+            triggerWords: ['começar'],
+            nodes: { a: { type: 'message', message: 'Oi' } },
+        });
+        const first = makeMessage('qualquer', '5511900000778@c.us');
+        await configurableFlow(first, { flow: withTrigger, ...dependencies() });
+        expect(first.reply).toHaveBeenCalledWith(expect.stringContaining('*começar*'));
+
+        const withoutTrigger = validateFlow({
+            id: 'f',
+            initialStep: 'a',
+            nodes: { a: { type: 'message', message: 'Oi' } },
+        });
+        const second = makeMessage('qualquer', '5511900000779@c.us');
+        await configurableFlow(second, { flow: withoutTrigger, ...dependencies() });
+        expect(second.reply.mock.calls[0]?.[0]).not.toMatch(/digite/);
+    });
+});

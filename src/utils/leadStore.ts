@@ -1,16 +1,30 @@
+import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import readline from 'node:readline';
 import { defaultConfig } from '../config.ts';
 import type { Config } from '../config.ts';
 import type { Lead, LeadQuery, LeadStore } from '../domain/types.ts';
+import { logWarn } from '../middlewares/logger.ts';
 import { PostgresLeadStore } from './postgresLeadStore.ts';
+
+/** Newest first, then by id, like the Postgres driver. */
+function newestFirst(a: Lead, b: Lead): number {
+    return b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
+}
 
 /** Sorts newest first, filters and limits, like the Postgres driver. */
 function query(leads: readonly Lead[], { limit, flowId }: LeadQuery): Lead[] {
     return leads
         .filter((lead) => flowId === undefined || lead.flowId === flowId)
-        .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+        .toSorted(newestFirst)
         .slice(0, limit);
+}
+
+function isLead(value: unknown): value is Lead {
+    if (typeof value !== 'object' || value === null) return false;
+    const { id, flowId, contactId, createdAt } = value as Record<string, unknown>;
+    return [id, flowId, contactId, createdAt].every((field) => typeof field === 'string');
 }
 
 export class MemoryLeadStore implements LeadStore {
@@ -40,19 +54,44 @@ export class FileLeadStore implements LeadStore {
         return lead;
     }
 
-    async list(leadQuery: LeadQuery): Promise<Lead[]> {
-        let content: string;
+    /**
+     * Reads the file line by line and keeps only the newest `limit` leads in memory. A line that
+     * is not a lead (a write cut short by a crash, a manual edit) is skipped and counted in the
+     * log, so one bad line never takes the panel down.
+     */
+    async list({ limit, flowId }: LeadQuery): Promise<Lead[]> {
+        const stream = createReadStream(this.filePath, { encoding: 'utf8' });
+        const kept: Lead[] = [];
+        let skipped = 0;
         try {
-            content = await fs.readFile(this.filePath, 'utf8');
+            for await (const line of readline.createInterface({
+                input: stream,
+                crlfDelay: Infinity,
+            })) {
+                if (line.trim() === '') continue;
+                let lead: unknown;
+                try {
+                    lead = JSON.parse(line);
+                } catch {
+                    lead = undefined;
+                }
+                if (!isLead(lead)) {
+                    skipped += 1;
+                    continue;
+                }
+                if (flowId !== undefined && lead.flowId !== flowId) continue;
+                kept.push(lead);
+                if (kept.length > limit * 2) {
+                    kept.sort(newestFirst);
+                    kept.length = limit;
+                }
+            }
         } catch (error) {
             if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
             throw error;
         }
-        const leads = content
-            .split('\n')
-            .filter((line) => line.trim() !== '')
-            .map((line) => JSON.parse(line) as Lead);
-        return query(leads, leadQuery);
+        if (skipped > 0) logWarn('lead_file_invalid_lines', { skipped });
+        return kept.sort(newestFirst).slice(0, limit);
     }
 }
 

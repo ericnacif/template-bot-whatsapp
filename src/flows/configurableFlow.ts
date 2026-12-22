@@ -4,11 +4,11 @@ import type { IncomingMessage, Lead, LeadStore, Session, SessionStore } from '..
 import { logWarn } from '../middlewares/logger.ts';
 import { errorMessage } from '../utils/errors.ts';
 import { validateInput } from '../utils/inputValidators.ts';
-import { MESSAGES } from '../utils/messages.ts';
+import { flowMessages, MESSAGES } from '../utils/messages.ts';
 import { renderTemplate } from '../utils/template.ts';
 import type { AiReplyNode, Flow } from './types.ts';
 
-const DEFAULT_HANDOFF_MINUTES = 60;
+export const DEFAULT_HANDOFF_MINUTES = 60;
 /**
  * Most nodes one message may pass through (`message` → `next` → …). A flow that loops through
  * nodes that never wait for the contact would otherwise send messages until the stack overflows.
@@ -182,7 +182,8 @@ export async function configurableFlow(
         ai,
         depth: 0,
     };
-    const noContext = flow.messages?.noContext ?? MESSAGES.noContext;
+    const defaults = flowMessages(flow.triggerWords?.[0]);
+    const noContext = flow.messages?.noContext ?? defaults.noContext;
 
     if ((flow.triggerWords ?? []).map(normalized).includes(input)) {
         session.lead = {};
@@ -204,20 +205,20 @@ export async function configurableFlow(
 
     // Images, audio and the like: say so and keep the conversation where it was.
     if (message.unsupportedType !== undefined) {
-        return message.reply(flow.messages?.unsupported ?? MESSAGES.unsupported);
+        return message.reply(flow.messages?.unsupported ?? defaults.unsupported);
     }
 
     const node = flow.nodes[session.step];
 
     if (node?.type === 'menu') {
         const option = Object.hasOwn(node.options, body) ? node.options[body] : undefined;
-        if (!option) return message.reply(node.invalidMessage ?? MESSAGES.invalidOption);
+        if (!option) return message.reply(node.invalidMessage ?? defaults.invalidOption);
         return enterNode(option.next, context);
     }
 
     if (node?.type === 'input') {
-        if (!validateInput(body, node.validator, { lead: session.lead ?? {} })) {
-            return message.reply(node.invalidMessage ?? MESSAGES.invalidOption);
+        if (!validateInput(body, node.validator, { lead: session.lead ?? {}, now: now() })) {
+            return message.reply(node.invalidMessage ?? MESSAGES.invalidInput);
         }
         session.lead = { ...session.lead, [node.field]: body };
         return enterNode(node.next, context);

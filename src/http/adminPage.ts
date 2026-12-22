@@ -140,8 +140,11 @@ const SCRIPT = `
         return node;
     }
 
-    // 5511999998888@c.us -> +55 11 99999-8888
+    // 5511999998888@c.us -> +55 11 99999-8888. A @lid is a private id WhatsApp uses when it
+    // hides the number: it is not a phone, so it is shown as such.
     function formatContact(contactId) {
+        var id = String(contactId);
+        if (/@lid$/.test(id)) return 'Contato sem número visível (…' + id.split('@')[0].slice(-4) + ')';
         var digits = String(contactId).split('@')[0].replace(/\\D/g, '');
         var match = /^55(\\d{2})(\\d{4,5})(\\d{4})$/.exec(digits);
         return match ? '+55 ' + match[1] + ' ' + match[2] + '-' + match[3] : '+' + digits;
@@ -183,7 +186,7 @@ const SCRIPT = `
             row.append(el('span', 'left', minutes + ' min'));
             var bar = el('div', 'bar');
             var fill = el('span');
-            fill.style.width = Math.min(100, (minutes / 60) * 100) + '%';
+            fill.style.width = Math.min(100, (minutes / (item.durationMinutes || 60)) * 100) + '%';
             bar.append(fill);
             li.append(row, bar);
             list.append(li);

@@ -21,7 +21,7 @@ export function bearerTokenMatcher(
     }
     const expected = Buffer.from(token);
     return (request) => {
-        const match = /^Bearer (.+)$/.exec(request.headers.authorization ?? '');
+        const match = /^bearer +(.+)$/i.exec(request.headers.authorization ?? '');
         if (!match?.[1]) return false;
         const presented = Buffer.from(match[1]);
         const candidate = Buffer.alloc(expected.length);

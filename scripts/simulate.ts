@@ -16,7 +16,7 @@ import type { IncomingMessage } from '../src/domain/types.ts';
 import { createRouter } from '../src/flows/router.ts';
 import { configureLogger } from '../src/middlewares/logger.ts';
 import { errorMessage } from '../src/utils/errors.ts';
-import { createLeadStore } from '../src/utils/leadStore.ts';
+import { MemoryLeadStore } from '../src/utils/leadStore.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 
 dotenv.config({ quiet: true });
@@ -29,7 +29,14 @@ const flowFile = flowArgument ? flowArgument.slice('--flow='.length) : config.bo
 const handleMessage = createRouter({
     flow: loadFlow(flowFile),
     sessions: new InMemorySessionStore({ ttlMs: config.session.ttlMs }),
-    leads: createLeadStore(config),
+    // Test conversations must never reach the real leads (a file or Postgres from .env).
+    leads: new MemoryLeadStore(),
+    onLeadSaved: (lead) => {
+        const fields = Object.keys(lead).filter(
+            (key) => !['id', 'flowId', 'contactId', 'createdAt'].includes(key),
+        );
+        console.log(`   (lead guardado só na memória do simulador: ${fields.join(', ')})`);
+    },
     ai: createAiProvider(config),
 });
 

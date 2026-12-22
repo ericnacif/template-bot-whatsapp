@@ -38,7 +38,7 @@ export class BotMetrics {
 
         this.received = new Counter({
             name: `${PREFIX}messages_received_total`,
-            help: 'Messages received from the channel and accepted for processing.',
+            help: 'Messages received from the channel, before the rate limit (blocked ones included).',
             registers,
         });
         this.failed = new Counter({

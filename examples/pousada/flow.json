@@ -49,15 +49,15 @@
             "field": "name",
             "validator": "non_empty",
             "message": "Perfeito! Para começar, qual é o seu *nome*?\n\n_Ao continuar, você autoriza o uso desses dados para responder à sua solicitação._",
-            "invalidMessage": "Digite um nome com pelo menos dois caracteres.",
+            "invalidMessage": "Pode me dizer o seu nome, por favor?",
             "next": "booking_checkin"
         },
         "booking_checkin": {
             "type": "input",
             "field": "checkin",
-            "validator": "date_br",
+            "validator": "future_date_br",
             "message": "Obrigado, {{lead.name}}! Qual é a data de *entrada*?\n\nUse o formato DD/MM/AAAA.",
-            "invalidMessage": "Não consegui reconhecer a data. Use o formato DD/MM/AAAA.",
+            "invalidMessage": "Informe uma data a partir de hoje, no formato DD/MM/AAAA.",
             "next": "booking_checkout"
         },
         "booking_checkout": {
@@ -71,9 +71,9 @@
         "booking_guests": {
             "type": "input",
             "field": "guests",
-            "validator": "positive_integer",
+            "validator": "max:20",
             "message": "Para quantos hóspedes será a reserva?",
-            "invalidMessage": "Informe uma quantidade entre 1 e 50.",
+            "invalidMessage": "Informe uma quantidade entre 1 e 20. Para grupos maiores, digite *atendente*.",
             "next": "booking_save"
         },
         "booking_save": {

@@ -12,6 +12,7 @@ export interface HealthStatus {
     channelReady?: boolean;
     /** Redis state, when the bot uses it. */
     redis?: 'connected' | 'disconnected';
+    /** Messages waiting or being processed, across all contacts. */
     queueSize?: number;
 }
 
