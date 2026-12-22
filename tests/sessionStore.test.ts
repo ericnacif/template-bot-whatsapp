@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSessionStore, InMemorySessionStore } from '../src/utils/sessionStore.ts';
 
 describe('InMemorySessionStore', async () => {
@@ -32,6 +32,28 @@ describe('InMemorySessionStore', async () => {
         await store.set('user-1', session);
         await store.reset('user-1');
         expect((await store.get('user-1')).step).toBe('idle');
+    });
+});
+
+describe('InMemorySessionStore.sweep', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('remove apenas as sessões expiradas', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+        const store = new InMemorySessionStore({ ttlMs: 1000 });
+        await store.set('expirada', { step: 'main_menu' });
+
+        vi.setSystemTime(Date.now() + 600);
+        await store.set('ativa', { step: 'main_menu' });
+
+        vi.setSystemTime(Date.now() + 600);
+        await store.sweep();
+
+        const sessions = (store as unknown as { sessions: Map<string, unknown> }).sessions;
+        expect([...sessions.keys()]).toEqual(['ativa']);
     });
 });
 
