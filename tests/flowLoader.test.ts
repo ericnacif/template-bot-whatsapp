@@ -77,7 +77,7 @@ describe('validateFlow', () => {
     it('rejeita no carregamento um node input com validador desconhecido', () => {
         const file = writeTempFlow(inputFlow({ field: 'name', validator: 'cpf' }));
         expect(() => loadFlow(file)).toThrow(
-            'O node "ask" usa o validador desconhecido "cpf". Use um destes: non_empty, positive_integer, date_br, date_after:<campo>.',
+            'O node "ask" usa o validador desconhecido "cpf". Use um destes: non_empty, positive_integer, date_br, email, phone_br, date_after:<campo>.',
         );
     });
 
