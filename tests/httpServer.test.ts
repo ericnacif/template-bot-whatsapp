@@ -128,7 +128,6 @@ describe('health server', () => {
             const wrongMethod = await fetch(`http://127.0.0.1:${port}/ok`, { method: 'POST' });
             expect(wrongMethod.status).toBe(404);
         } finally {
-            errorSpy.mockRestore();
             await closeHttpServer(server);
         }
     });

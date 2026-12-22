@@ -1,12 +1,8 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { InMemoryDeduplicator, RedisDeduplicator } from '../src/messaging/deduplicator.ts';
 import type { RedisConnection } from '../src/utils/redisConnection.ts';
 import { connectRedis } from '../src/utils/redisConnection.ts';
 import { testRedisUrl, unreachableRedisUrl } from './helpers.ts';
-
-afterEach(() => {
-    vi.restoreAllMocks();
-});
 
 describe('InMemoryDeduplicator', () => {
     it('claims an id once and forgets the oldest past the limit', async () => {
@@ -67,6 +63,8 @@ describe.skipIf(!url)('RedisDeduplicator (integration)', () => {
 
         expect(await first.claim(id)).toBe(true);
         expect(await second.claim(id)).toBe(false);
-        expect(await redis.client.ttl(`webhook:seen:${id}`)).toBeGreaterThan(0);
+        const ttl = await redis.client.ttl(`webhook:seen:${id}`);
+        expect(ttl).toBeGreaterThan(55);
+        expect(ttl).toBeLessThanOrEqual(60);
     });
 });

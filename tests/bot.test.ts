@@ -135,18 +135,16 @@ describe('createBot', () => {
         expect(message.reply).toHaveBeenCalledWith(MESSAGES.error);
         expect(String(errorSpy.mock.calls[0]?.[0])).toContain('message_processing_failed');
         expect(String(errorSpy.mock.calls[0]?.[0])).not.toContain('5511900000005');
-        errorSpy.mockRestore();
     });
 
     it('keeps the queue alive even when the error reply cannot be sent', async () => {
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const router = vi.fn().mockRejectedValue(new Error('falha'));
         const { provider } = setup({ router });
         const message = makeMessage('oi', '5511900000006@c.us');
         message.reply.mockRejectedValue(new Error('canal fora do ar'));
 
         await expect(provider.deliver(message)).resolves.toBeUndefined();
-        errorSpy.mockRestore();
     });
 
     it('exposes the channel state and closes channel and sessions on stop', async () => {
@@ -251,7 +249,6 @@ describe('createBot', () => {
 
         expect(provider.stopped).toBe(true);
         expect(String(warn.mock.calls.at(-1)?.[0])).toContain('shutdown_drain_timeout');
-        warn.mockRestore();
     });
 
     it('prepares the lead store before the channel and closes it on stop', async () => {

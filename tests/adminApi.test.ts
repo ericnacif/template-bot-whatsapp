@@ -51,7 +51,7 @@ async function serve(leads: LeadStore = new MemoryLeadStore()) {
 
 describe('Admin read API', () => {
     it('answers 401 without a token or with a wrong one, leaking no data', async () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const { get } = await serve();
 
         for (const token of [null, 'errado', `${TOKEN}x`]) {
@@ -61,7 +61,6 @@ describe('Admin read API', () => {
             expect(await response.json()).toEqual({ error: 'unauthorized' });
         }
         expect((await get('/api/handoffs', null)).status).toBe(401);
-        warn.mockRestore();
     });
 
     it('lists leads with the token, with a limit and a flow filter', async () => {

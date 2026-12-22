@@ -135,7 +135,6 @@ describe('node ai_reply', () => {
         expect(logged).toContain('ai_reply_failed');
         expect(logged).toContain('tempo esgotado');
         expect(logged).not.toContain('café da manhã');
-        warn.mockRestore();
     });
 });
 

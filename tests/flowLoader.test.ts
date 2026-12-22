@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,8 +15,20 @@ function inputFlow(inputNode: Record<string, unknown>) {
     };
 }
 
-function writeTempFlow(flow: unknown) {
+/** Temporary folders of this file, removed after all tests. */
+const tempDirs: string[] = [];
+afterAll(() => {
+    for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function tempDir(): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-'));
+    tempDirs.push(dir);
+    return dir;
+}
+
+function writeTempFlow(flow: unknown) {
+    const dir = tempDir();
     const file = path.join(dir, 'flow.json');
     fs.writeFileSync(file, JSON.stringify(flow));
     return file;
@@ -105,8 +117,7 @@ describe('validateFlow', () => {
 
     it('explains when the file is missing or not JSON', () => {
         expect(() => loadFlow('nao-existe.json')).toThrow(/Could not load the flow/);
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-'));
-        const file = path.join(dir, 'broken.json');
+        const file = path.join(tempDir(), 'broken.json');
         fs.writeFileSync(file, '{ quebrado');
         expect(() => loadFlow(file)).toThrow(/is not valid JSON/);
     });

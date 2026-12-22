@@ -48,13 +48,14 @@ describe('CloudApiProvider', () => {
     let baseUrl: string;
     let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
     let provider: CloudApiProvider;
+    let bot: ReturnType<typeof createBot>;
 
     beforeEach(async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         vi.spyOn(console, 'log').mockImplementation(() => undefined);
         fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => graphOk());
         provider = new CloudApiProvider({ ...credentials, fetch: fetchMock });
-        const bot = createBot(provider, {
+        bot = createBot(provider, {
             flow: loadFlow('config/flows/default.json'),
             sessions: new InMemorySessionStore(),
             leads: new MemoryLeadStore(),
@@ -68,7 +69,7 @@ describe('CloudApiProvider', () => {
 
     afterEach(async () => {
         await closeHttpServer(server);
-        vi.restoreAllMocks();
+        await bot.stop();
     });
 
     function postWebhook(body: string, signature?: string): Promise<Response> {
@@ -252,8 +253,7 @@ describe('CloudApiProvider', () => {
     it('ignores a redelivery of the same event', async () => {
         await postWebhook(fixture, sign(fixture));
         await postWebhook(fixture, sign(fixture));
-        await waitForGraphCalls(1);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await provider.drain();
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
@@ -542,10 +542,6 @@ describe('CloudApiProvider Graph API retries', () => {
         });
         return { provider, sleep };
     }
-
-    afterEach(() => {
-        vi.restoreAllMocks();
-    });
 
     it('retries 5xx with exponential backoff and succeeds', async () => {
         const fetchMock = vi

@@ -26,7 +26,6 @@ describe('WwebjsProvider', () => {
 
     afterEach(() => {
         vi.useRealTimers();
-        vi.restoreAllMocks();
     });
 
     it('becomes ready on the ready event and delivers messages to the handler', async () => {

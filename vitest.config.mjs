@@ -22,7 +22,8 @@ export default defineConfig({
             provider: 'v8',
             reporter: ['text', 'json-summary'],
             include: ['src/**/*.ts'],
-            // The composition root only wires modules together; types have no runtime code.
+            // The composition root only wires modules together (the shutdown sequence it uses is
+            // tested in src/lifecycle.ts); types have no runtime code.
             exclude: ['src/index.ts', 'src/**/types.ts'],
             thresholds: withServices
                 ? { statements: 94, branches: 88, functions: 92, lines: 95 }

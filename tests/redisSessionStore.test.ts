@@ -43,7 +43,9 @@ describe.skipIf(!url)('RedisSessionStore (integration)', () => {
 
         await store.set('user-1', { step: 'main_menu', lead: { name: 'Ana' } });
         expect(await store.get('user-1')).toEqual({ step: 'main_menu', lead: { name: 'Ana' } });
-        expect(await admin.ttl('session:user-1')).toBeGreaterThan(0);
+        const ttl = await admin.ttl('session:user-1');
+        expect(ttl).toBeGreaterThan(55);
+        expect(ttl).toBeLessThanOrEqual(60);
 
         await store.reset('user-1');
         expect(await admin.exists('session:user-1')).toBe(0);

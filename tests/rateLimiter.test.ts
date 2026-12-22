@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
     InMemoryRateLimiter,
     RedisRateLimiter,
@@ -7,10 +7,6 @@ import {
 import type { RedisConnection } from '../src/utils/redisConnection.ts';
 import { connectRedis } from '../src/utils/redisConnection.ts';
 import { testRedisUrl, unreachableRedisUrl } from './helpers.ts';
-
-afterEach(() => {
-    vi.restoreAllMocks();
-});
 
 describe('InMemoryRateLimiter', () => {
     it('allows messages within the limit', async () => {
@@ -135,7 +131,9 @@ describe.skipIf(!url)('RedisRateLimiter (integration)', () => {
         expect(await second.consume(contact)).toBe('allowed');
         expect(await first.consume(contact)).toBe('limited');
         expect(await second.consume(contact)).toBe('still_limited');
-        expect(await redis.client.pTTL(`ratelimit:${contact}`)).toBeGreaterThan(0);
+        const ttl = await redis.client.pTTL(`ratelimit:${contact}`);
+        expect(ttl).toBeGreaterThan(55_000);
+        expect(ttl).toBeLessThanOrEqual(60_000);
     });
 
     it('does not record attempts past the first rejection', async () => {

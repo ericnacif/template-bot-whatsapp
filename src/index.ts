@@ -1,10 +1,10 @@
 import dotenv from 'dotenv';
 import { createBot } from './bot.ts';
 import { loadConfig } from './config.ts';
-import { closeHttpServer, startHttpServer } from './http/server.ts';
+import { startHttpServer } from './http/server.ts';
+import { createShutdown } from './lifecycle.ts';
 import { createProvider } from './messaging/index.ts';
-import { configureLogger, logError, logWarn } from './middlewares/logger.ts';
-import { errorMessage } from './utils/errors.ts';
+import { configureLogger } from './middlewares/logger.ts';
 import { connectRedis } from './utils/redisConnection.ts';
 
 // Composition root: the only place that reads the environment, picks the channel,
@@ -31,22 +31,12 @@ server.once('error', () => {
     process.exit(1);
 });
 
-async function shutdown(signal: NodeJS.Signals): Promise<void> {
-    logWarn('shutting_down', { signal });
-    let exitCode = 0;
-    try {
-        // Stop taking webhooks first (Meta retries them later), then finish queued messages,
-        // then close the channel and the stores.
-        await closeHttpServer(server);
-        await bot.stop();
-        await redis?.close();
-    } catch (error) {
-        logError('shutdown_failed', { error: errorMessage(error) });
-        exitCode = 1;
-    } finally {
-        process.exit(exitCode);
-    }
-}
+const shutdown = createShutdown({
+    server,
+    bot,
+    redis,
+    exit: (code) => process.exit(code),
+});
 
 process.once('SIGINT', (signal) => void shutdown(signal));
 process.once('SIGTERM', (signal) => void shutdown(signal));

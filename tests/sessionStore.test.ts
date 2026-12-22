@@ -129,7 +129,6 @@ describe.skipIf(!redis)('RedisSessionStore', () => {
         await redis.client.set(redis.key(`session:${id}`), '{"nostep":true}');
         expect((await store.get(id)).step).toBe('idle');
         expect(String(warn.mock.calls[0]?.[0])).toContain('session_invalid');
-        warn.mockRestore();
     });
 
     it('prefixes every key', async () => {

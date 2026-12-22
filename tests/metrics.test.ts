@@ -60,7 +60,7 @@ describe('Prometheus metrics', () => {
     });
 
     it('counts processing failures', async () => {
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const metrics = new BotMetrics({
             countActiveHandoffs: async () => 0,
             processMetrics: false,
@@ -79,7 +79,6 @@ describe('Prometheus metrics', () => {
         expect(sample(await metrics.registry.metrics(), 'whatsapp_bot_messages_failed_total')).toBe(
             1,
         );
-        errorSpy.mockRestore();
     });
 
     it('keeps scraping when counting handoffs fails', async () => {
@@ -93,7 +92,6 @@ describe('Prometheus metrics', () => {
 
         expect(sample(text, 'whatsapp_bot_handoffs_active')).toBe(0);
         expect(String(errorSpy.mock.calls[0]?.[0])).toContain('metrics_handoffs_failed');
-        errorSpy.mockRestore();
     });
 
     it('serves /metrics in Prometheus text format, with process metrics', async () => {
