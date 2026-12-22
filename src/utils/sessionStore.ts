@@ -23,15 +23,24 @@ export class InMemorySessionStore implements SessionStore {
         this.ttlMs = ttlMs;
     }
 
-    /** Returns the user's session, creating a new one when missing or expired. */
+    /** A session lasts `ttlMs` after its last write, or until its handoff ends if that is later. */
+    private expiresAt({ data, updatedAt }: Entry): number {
+        const ttlEnd = updatedAt + this.ttlMs;
+        if (data.step === 'human_handoff' && data.handoffUntil !== undefined) {
+            return Math.max(ttlEnd, data.handoffUntil);
+        }
+        return ttlEnd;
+    }
+
+    /**
+     * Returns the user's session, creating a new one when missing or expired. Reading does not
+     * renew it; like the Redis driver, only `set` does.
+     */
     async get(userId: string): Promise<Session> {
         const now = Date.now();
         const existing = this.sessions.get(userId);
 
-        if (existing && now - existing.updatedAt <= this.ttlMs) {
-            existing.updatedAt = now;
-            return existing.data;
-        }
+        if (existing && now <= this.expiresAt(existing)) return existing.data;
 
         const data: Session = { step: 'idle' };
         this.sessions.set(userId, { data, updatedAt: now });
@@ -50,10 +59,9 @@ export class InMemorySessionStore implements SessionStore {
 
     async activeHandoffs(now: number): Promise<ActiveHandoff[]> {
         const active: ActiveHandoff[] = [];
-        for (const [contactId, { data, updatedAt }] of this.sessions) {
+        for (const [contactId, { data }] of this.sessions) {
             if (data.step !== 'human_handoff' || data.handoffUntil === undefined) continue;
-            const until = Math.min(data.handoffUntil, updatedAt + this.ttlMs);
-            if (until > now) active.push({ contactId, until });
+            if (data.handoffUntil > now) active.push({ contactId, until: data.handoffUntil });
         }
         return active.sort((a, b) => a.until - b.until);
     }
@@ -62,7 +70,7 @@ export class InMemorySessionStore implements SessionStore {
     async sweep(): Promise<void> {
         const now = Date.now();
         for (const [userId, entry] of this.sessions) {
-            if (now - entry.updatedAt > this.ttlMs) {
+            if (now > this.expiresAt(entry)) {
                 this.sessions.delete(userId);
             }
         }
@@ -77,7 +85,11 @@ export function createSessionStore(
     if (session.driver === 'redis') {
         return redis
             ? new RedisSessionStore({ connection: redis, ttlMs: session.ttlMs })
-            : new RedisSessionStore({ url: session.redisUrl, ttlMs: session.ttlMs });
+            : new RedisSessionStore({
+                  url: session.redisUrl,
+                  keyPrefix: session.redisKeyPrefix,
+                  ttlMs: session.ttlMs,
+              });
     }
     return new InMemorySessionStore({ ttlMs: session.ttlMs });
 }

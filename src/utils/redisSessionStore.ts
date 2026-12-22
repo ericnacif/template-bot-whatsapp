@@ -1,9 +1,18 @@
 import type { ActiveHandoff, Session, SessionStore } from '../domain/types.ts';
 import type { RedisClient, RedisConnection } from './redisConnection.ts';
 import { connectRedis } from './redisConnection.ts';
+import { anonymizeUserId, logWarn } from '../middlewares/logger.ts';
 
 /** Sorted set of contacts with a person; the score is when the bot answers again. */
 const HANDOFFS_KEY = 'handoffs';
+
+function isSession(value: unknown): value is Session {
+    return (
+        typeof value === 'object' &&
+        value !== null &&
+        typeof (value as { step?: unknown }).step === 'string'
+    );
+}
 
 /**
  * Sessions persisted in Redis, with native expiry (TTL).
@@ -13,62 +22,85 @@ const HANDOFFS_KEY = 'handoffs';
  * scanning the session keys.
  */
 export class RedisSessionStore implements SessionStore {
-    private readonly ttlMs: number;
     private readonly ttlSeconds: number;
-    private readonly client: RedisClient;
-    private readonly ready: Promise<void>;
+    private readonly connection: RedisConnection;
     private readonly ownedConnection: RedisConnection | undefined;
 
     /**
      * Pass `connection` to share a client (it stays open on `disconnect`), or `url` to let the
      * store open and close its own.
      */
-    constructor(options: ({ connection: RedisConnection } | { url: string }) & { ttlMs: number }) {
-        this.ownedConnection = 'url' in options ? connectRedis(options.url) : undefined;
+    constructor(
+        options: ({ connection: RedisConnection } | { url: string; keyPrefix?: string }) & {
+            ttlMs: number;
+        },
+    ) {
+        this.ownedConnection =
+            'url' in options
+                ? connectRedis(options.url, { keyPrefix: options.keyPrefix ?? '' })
+                : undefined;
         const connection = 'connection' in options ? options.connection : this.ownedConnection;
         if (!connection) throw new Error('RedisSessionStore needs a connection or a url.');
-        this.client = connection.client;
-        this.ready = connection.ready;
+        this.connection = connection;
         this.ttlSeconds = Math.max(1, Math.round(options.ttlMs / 1000));
-        this.ttlMs = this.ttlSeconds * 1000;
+    }
+
+    private get client(): RedisClient {
+        return this.connection.client;
     }
 
     private key(userId: string): string {
-        return `session:${userId}`;
+        return this.connection.key(`session:${userId}`);
+    }
+
+    private get handoffsKey(): string {
+        return this.connection.key(HANDOFFS_KEY);
     }
 
     async get(userId: string): Promise<Session> {
-        await this.ready;
+        await this.connection.ready;
         const raw = await this.client.get(this.key(userId));
         if (!raw) return this.set(userId, { step: 'idle' });
-        return JSON.parse(raw) as Session;
+        try {
+            const parsed: unknown = JSON.parse(raw);
+            if (isSession(parsed)) return parsed;
+        } catch {
+            /* handled below */
+        }
+        // A corrupt or outdated value would fail every message until it expired: start over.
+        logWarn('session_invalid', { userHash: anonymizeUserId(userId) });
+        return this.set(userId, { step: 'idle' });
     }
 
     async set(userId: string, data: Session): Promise<Session> {
-        await this.ready;
+        await this.connection.ready;
+        const handoff = data.step === 'human_handoff' && data.handoffUntil !== undefined;
+        // During a handoff the bot stays silent and writes nothing, so the key must outlive it.
+        const ttlSeconds =
+            handoff && data.handoffUntil !== undefined
+                ? Math.max(this.ttlSeconds, Math.ceil((data.handoffUntil - Date.now()) / 1000))
+                : this.ttlSeconds;
         const transaction = this.client.multi().set(this.key(userId), JSON.stringify(data), {
-            expiration: { type: 'EX', value: this.ttlSeconds },
+            expiration: { type: 'EX', value: ttlSeconds },
         });
-        if (data.step === 'human_handoff' && data.handoffUntil !== undefined) {
-            // The session may expire before the handoff ends; whichever comes first wins.
-            const until = Math.min(data.handoffUntil, Date.now() + this.ttlMs);
-            transaction.zAdd(HANDOFFS_KEY, { score: until, value: userId });
+        if (handoff && data.handoffUntil !== undefined) {
+            transaction.zAdd(this.handoffsKey, { score: data.handoffUntil, value: userId });
         } else {
-            transaction.zRem(HANDOFFS_KEY, userId);
+            transaction.zRem(this.handoffsKey, userId);
         }
         await transaction.exec();
         return data;
     }
 
     async reset(userId: string): Promise<void> {
-        await this.ready;
-        await this.client.multi().del(this.key(userId)).zRem(HANDOFFS_KEY, userId).exec();
+        await this.connection.ready;
+        await this.client.multi().del(this.key(userId)).zRem(this.handoffsKey, userId).exec();
     }
 
     async activeHandoffs(now: number): Promise<ActiveHandoff[]> {
-        await this.ready;
-        await this.client.zRemRangeByScore(HANDOFFS_KEY, '-inf', now);
-        const entries = await this.client.zRangeWithScores(HANDOFFS_KEY, `(${now}`, '+inf', {
+        await this.connection.ready;
+        await this.client.zRemRangeByScore(this.handoffsKey, '-inf', now);
+        const entries = await this.client.zRangeWithScores(this.handoffsKey, `(${now}`, '+inf', {
             BY: 'SCORE',
         });
         return entries.map(({ value, score }) => ({ contactId: value, until: score }));
@@ -76,7 +108,7 @@ export class RedisSessionStore implements SessionStore {
 
     /** Redis expires the keys through TTL; nothing to sweep. */
     async sweep(): Promise<void> {
-        await this.ready;
+        await this.connection.ready;
     }
 
     async disconnect(): Promise<void> {

@@ -40,6 +40,7 @@ describe('loadConfig', () => {
             driver: 'redis',
             ttlMs: 120_000,
             redisUrl: 'redis://127.0.0.1:6379',
+            redisKeyPrefix: '',
         });
         expect(config.http.port).toBe(0);
         expect(config.admin.apiToken).toHaveLength(32);

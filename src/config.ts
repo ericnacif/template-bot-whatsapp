@@ -83,6 +83,8 @@ export function loadConfig(env: Env = process.env) {
             /** With `redis`, sessions, webhook deduplication and rate limiting share Redis. */
             driver: enumFromEnv('SESSION_DRIVER', 'memory', ['memory', 'redis'], env),
             redisUrl: string('REDIS_URL', 'redis://127.0.0.1:6379'),
+            /** Prepended to every Redis key, so several bots can share one Redis. */
+            redisKeyPrefix: string('REDIS_KEY_PREFIX', ''),
         },
         rateLimit: {
             windowMs: int('RATE_LIMIT_WINDOW_SECONDS', 10) * 1000,
@@ -100,6 +102,8 @@ export function loadConfig(env: Env = process.env) {
             databaseUrl: optional('DATABASE_URL'),
         },
         http: {
+            /** Interface for the HTTP server; `::` listens on IPv6 too. */
+            host: string('HTTP_HOST', '0.0.0.0'),
             /** Port for /health, /ready, /metrics, the webhook and the panel. HEALTH_PORT is the old name. */
             port:
                 optional('HTTP_PORT') === undefined

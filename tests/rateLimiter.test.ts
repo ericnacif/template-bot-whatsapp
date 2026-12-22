@@ -70,7 +70,11 @@ describe('InMemoryRateLimiter', () => {
 describe('createRateLimiter', () => {
     it('uses Redis only when a connection is given', () => {
         const options = { windowMs: 1000, maxMessages: 1 };
-        const redis = { client: {}, ready: Promise.resolve() } as unknown as RedisConnection;
+        const redis = {
+            client: {},
+            ready: Promise.resolve(),
+            key: (name: string) => name,
+        } as unknown as RedisConnection;
 
         expect(createRateLimiter(options, redis)).toBeInstanceOf(RedisRateLimiter);
         expect(createRateLimiter(options)).toBeInstanceOf(InMemoryRateLimiter);
@@ -82,6 +86,7 @@ describe('RedisRateLimiter', () => {
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const broken = {
             ready: Promise.resolve(),
+            key: (name: string) => name,
             client: {
                 eval: () => Promise.reject(new Error('ECONNREFUSED')),
             },

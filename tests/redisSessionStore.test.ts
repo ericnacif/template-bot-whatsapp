@@ -65,13 +65,4 @@ describe.skipIf(!url)('RedisSessionStore (integration)', () => {
         expect(await store.activeHandoffs(now)).toEqual([]);
         expect(await admin.zCard('handoffs')).toBe(0);
     });
-
-    it('caps the handoff at the session TTL', async () => {
-        const now = Date.now();
-        await store.set('user-2', { step: 'human_handoff', handoffUntil: now + 60 * 60_000 });
-
-        const [entry] = await store.activeHandoffs(now);
-
-        expect(entry?.until).toBeLessThanOrEqual(Date.now() + 60_000);
-    });
 });

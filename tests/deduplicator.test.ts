@@ -25,6 +25,7 @@ describe('RedisDeduplicator', () => {
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const broken = {
             ready: Promise.resolve(),
+            key: (name: string) => name,
             client: { set: () => Promise.reject(new Error('ECONNREFUSED')) },
         } as unknown as RedisConnection;
 

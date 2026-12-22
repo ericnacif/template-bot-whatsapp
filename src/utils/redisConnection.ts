@@ -31,10 +31,15 @@ export interface RedisConnection {
     readonly ready: Promise<void>;
     /** Whether commands can be sent right now. */
     isReady(): boolean;
+    /** Prefixes a key with `REDIS_KEY_PREFIX`, so several bots can share one Redis. */
+    key(name: string): string;
     close(): Promise<void>;
 }
 
-export function connectRedis(url: string): RedisConnection {
+export function connectRedis(
+    url: string,
+    { keyPrefix = '' }: { keyPrefix?: string } = {},
+): RedisConnection {
     const client = createRedisClient(url);
     let firstAttemptDone: () => void = () => undefined;
     const ready = new Promise<void>((resolve) => {
@@ -58,6 +63,7 @@ export function connectRedis(url: string): RedisConnection {
         client,
         ready,
         isReady: () => client.isReady,
+        key: (name) => `${keyPrefix}${name}`,
         close: async () => {
             try {
                 if (client.isReady) {

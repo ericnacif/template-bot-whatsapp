@@ -111,7 +111,7 @@ export class RedisRateLimiter implements RateLimiter {
         try {
             await this.redis.ready;
             const count = await this.redis.client.eval(SLIDING_WINDOW_SCRIPT, {
-                keys: [`ratelimit:${userId}`],
+                keys: [this.redis.key(`ratelimit:${userId}`)],
                 arguments: [String(this.windowMs), crypto.randomUUID(), String(this.maxMessages)],
             });
             return verdict(Number(count), this.maxMessages);

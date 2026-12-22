@@ -41,7 +41,11 @@ describe('createProvider', () => {
 
     it('shares webhook deduplication through Redis when a connection is given', () => {
         const config = { ...defaultConfig, messaging: { provider: 'cloud' as const }, cloud };
-        const redis = { client: {}, ready: Promise.resolve() } as unknown as RedisConnection;
+        const redis = {
+            client: {},
+            ready: Promise.resolve(),
+            key: (name: string) => name,
+        } as unknown as RedisConnection;
         const dedupOf = (provider: unknown) => (provider as { deduplicator: unknown }).deduplicator;
 
         expect(dedupOf(createProvider(config, { redis }))).toBeInstanceOf(RedisDeduplicator);

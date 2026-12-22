@@ -51,7 +51,7 @@ export class RedisDeduplicator implements MessageDeduplicator {
     async claim(id: string): Promise<boolean> {
         try {
             await this.redis.ready;
-            const result = await this.redis.client.set(`webhook:seen:${id}`, '1', {
+            const result = await this.redis.client.set(this.redis.key(`webhook:seen:${id}`), '1', {
                 condition: 'NX',
                 expiration: { type: 'EX', value: this.ttlSeconds },
             });
