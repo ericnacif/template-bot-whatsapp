@@ -279,14 +279,16 @@ flowchart TD
 
 Tipos de node: `menu`, `input`, `message`, `handoff`, `save_lead` e `ai_reply`. Nodes `message` e `save_lead` com `next` enviam o texto e já mostram o node seguinte. Quando todas as opções de um menu têm `label` (até 24 caracteres, sem repetir), a Cloud API mostra o menu como botões (até 3 opções de 20 caracteres) ou como lista (até 10). O toque envia a chave da opção, então digitar `1` continua funcionando, e canais sem botões recebem o texto. Se a Meta recusar a mensagem interativa, o menu sai como texto. Para mudar a resposta a imagens, áudios e outras mídias, use `messages.unsupported`. Validadores de input:
 
-| Validador            | Aceita                                              |
-| -------------------- | --------------------------------------------------- |
-| `non_empty`          | Qualquer texto (é o padrão)                         |
-| `positive_integer`   | Inteiro de 1 a 9999                                 |
-| `max:<n>`            | Inteiro de 1 a `n`, como `max:20`                   |
-| `date_br`            | Data real no formato DD/MM/AAAA                     |
-| `future_date_br`     | Data de hoje em diante, pelo calendário de Brasília |
-| `date_after:<campo>` | Data posterior à guardada em outro campo do lead    |
+| Validador            | Aceita                                                   |
+| -------------------- | -------------------------------------------------------- |
+| `non_empty`          | Qualquer texto (é o padrão)                              |
+| `positive_integer`   | Inteiro de 1 a 9999                                      |
+| `max:<n>`            | Inteiro de 1 a `n`, como `max:20`                        |
+| `date_br`            | Data real no formato DD/MM/AAAA                          |
+| `future_date_br`     | Data de hoje em diante, pelo calendário de Brasília      |
+| `email`              | Endereço com um `@` e domínio com ponto                  |
+| `phone_br`           | Telefone brasileiro com 10 ou 11 dígitos, `+55` opcional |
+| `date_after:<campo>` | Data posterior à guardada em outro campo do lead         |
 
 As mensagens podem usar os campos coletados, como `{{lead.name}}`. São recusados no carregamento: tipos e validadores desconhecidos, chaves desconhecidas (um `nxt` no lugar de `next`), campos obrigatórios ausentes, `next` apontando para nodes que não existem, o id `idle` (e `human_handoff` fora de um node `handoff`), campos de lead que o bot já preenche (`id`, `flowId`, `contactId`, `createdAt`) e `handoff.keywords` sem `handoff.node`. Uma cadeia de mais de 10 nodes sem esperar o contato é tratada como laço e interrompida.
 

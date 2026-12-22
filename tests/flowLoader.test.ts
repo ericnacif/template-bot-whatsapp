@@ -89,7 +89,7 @@ describe('validateFlow', () => {
     it('rejects an input node with an unknown validator on load', () => {
         const file = writeTempFlow(inputFlow({ field: 'name', validator: 'cpf' }));
         expect(() => loadFlow(file)).toThrow(
-            'Node "ask" uses the unknown validator "cpf". Use one of: non_empty, positive_integer, date_br, future_date_br, max:<n>, date_after:<field>.',
+            'Node "ask" uses the unknown validator "cpf". Use one of: non_empty, positive_integer, date_br, email, phone_br, future_date_br, max:<n>, date_after:<field>.',
         );
     });
 

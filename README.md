@@ -277,14 +277,16 @@ flowchart TD
 
 Node types: `menu`, `input`, `message`, `handoff`, `save_lead` and `ai_reply`. `message` and `save_lead` nodes with a `next` send their text and show the next node right away. When every option of a menu has a `label` (up to 24 characters, no repeats), the Cloud API shows the menu as reply buttons (up to 3 options of 20 characters) or a list (up to 10). A tap sends the option's key, so typing `1` keeps working, and channels without buttons get the text. If Meta refuses the interactive message for its format, the menu goes out as text. To change the answer to images, audio and other media, set `messages.unsupported`. Input validators:
 
-| Validator            | Accepts                                           |
-| -------------------- | ------------------------------------------------- |
-| `non_empty`          | Any text (the default)                            |
-| `positive_integer`   | A whole number from 1 to 9999                     |
-| `max:<n>`            | A whole number from 1 to `n`, such as `max:20`    |
-| `date_br`            | A real date in DD/MM/YYYY format                  |
-| `future_date_br`     | A date from today on, by the calendar in Brasília |
-| `date_after:<field>` | A date after the one stored in another lead field |
+| Validator            | Accepts                                                 |
+| -------------------- | ------------------------------------------------------- |
+| `non_empty`          | Any text (the default)                                  |
+| `positive_integer`   | A whole number from 1 to 9999                           |
+| `max:<n>`            | A whole number from 1 to `n`, such as `max:20`          |
+| `date_br`            | A real date in DD/MM/YYYY format                        |
+| `future_date_br`     | A date from today on, by the calendar in Brasília       |
+| `email`              | An address with one `@` and a dotted domain             |
+| `phone_br`           | A Brazilian number with 10 or 11 digits, `+55` optional |
+| `date_after:<field>` | A date after the one stored in another lead field       |
 
 Messages can use the collected fields, such as `{{lead.name}}`. The loader refuses: unknown types and validators, unknown keys (a `nxt` instead of `next`), missing required fields, a `next` pointing to a node that does not exist, the id `idle` (and `human_handoff` outside a `handoff` node), lead fields the bot sets itself (`id`, `flowId`, `contactId`, `createdAt`) and `handoff.keywords` without `handoff.node`. A chain of more than 10 nodes without waiting for the contact is treated as a loop and stopped.
 

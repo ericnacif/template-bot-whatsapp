@@ -141,6 +141,28 @@ describe.skipIf(!redis)('RedisSessionStore', () => {
     });
 });
 
+describe('InMemorySessionStore.sweep', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('removes only the expired sessions', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+        const store = new InMemorySessionStore({ ttlMs: 1000 });
+        await store.set('expired', { step: 'main_menu' });
+
+        vi.setSystemTime(Date.now() + 600);
+        await store.set('active', { step: 'main_menu' });
+
+        vi.setSystemTime(Date.now() + 600);
+        await store.sweep();
+
+        const sessions = (store as unknown as { sessions: Map<string, unknown> }).sessions;
+        expect([...sessions.keys()]).toEqual(['active']);
+    });
+});
+
 describe('createSessionStore', () => {
     it('uses memory with the configured TTL', () => {
         const store = createSessionStore({

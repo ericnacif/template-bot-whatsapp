@@ -176,13 +176,15 @@
                                 "$ref": "#/$defs/nodeId"
                             },
                             "validator": {
-                                "description": "`non_empty` when omitted. `positive_integer` accepts 1 to 9999, `max:<n>` 1 to n, `date_br` any real DD/MM/YYYY date, `future_date_br` today or later, `date_after:<field>` a date after the one stored in that lead field.",
+                                "description": "`non_empty` when omitted. `positive_integer` accepts 1 to 9999, `max:<n>` 1 to n, `date_br` any real DD/MM/YYYY date, `future_date_br` today or later, `email` an address with a dotted domain, `phone_br` a Brazilian number with 10 or 11 digits (spaces, dashes, parentheses and +55 allowed), `date_after:<field>` a date after the one stored in that lead field.",
                                 "anyOf": [
                                     {
                                         "enum": [
                                             "non_empty",
                                             "positive_integer",
                                             "date_br",
+                                            "email",
+                                            "phone_br",
                                             "future_date_br"
                                         ]
                                     },

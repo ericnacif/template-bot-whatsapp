@@ -15,6 +15,16 @@ export const validators = {
     date_br(value) {
         return parseDateBr(value) !== null;
     },
+    email(value) {
+        // Pragmatic check, not RFC 5322: one `@`, no spaces, a dotted domain.
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+    },
+    phone_br(value) {
+        // Spaces, dashes and parentheses are formatting only; the country code is optional.
+        const digits = value.replace(/[\s()-]/g, '');
+        const national = digits.startsWith('+55') ? digits.slice(3) : digits;
+        return /^\d{10,11}$/.test(national);
+    },
 } satisfies Record<string, Validator>;
 
 export type ValidatorName =

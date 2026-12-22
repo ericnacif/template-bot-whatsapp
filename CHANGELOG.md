@@ -19,7 +19,7 @@ Versions without a link were built in sequence and published together with the n
 - `REDIS_KEY_PREFIX` prefixes every Redis key, so several bots can share one Redis.
 - With Redis, a per-contact lock (`SET NX PX`, released only by its owner) keeps two instances from processing the same contact at once; it fails open.
 - `HTTP_HOST` picks the interface of the HTTP server.
-- Validators `max:<n>` and `future_date_br`; the guesthouse uses them for guests and the check-in date.
+- Validators `email`, `phone_br`, `max:<n>` and `future_date_br`; the guesthouse uses them for guests and the check-in date.
 - Cloud API texts above 4096 characters are split into several messages; failed deliveries are logged with Meta's error code.
 - The loader and the JSON Schema refuse unknown keys, the reserved node id `idle` (and `human_handoff` outside a handoff node), lead fields the bot sets itself and handoff keywords without a node.
 - The release runs the full CI, scans and smoke-tests amd64 and arm64 before pushing, and a weekly job audits production dependencies and rescans the published image.

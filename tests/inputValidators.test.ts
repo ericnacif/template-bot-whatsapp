@@ -18,6 +18,31 @@ describe('validateInput', () => {
         expect(validateInput('0', 'max:20')).toBe(false);
     });
 
+    it('validates emails pragmatically', () => {
+        expect(validateInput('ana.souza@exemplo.com.br', 'email')).toBe(true);
+        expect(validateInput('contato@exemplo.com', 'email')).toBe(true);
+        expect(validateInput('ana.souza@exemplo', 'email')).toBe(false);
+        expect(validateInput('ana exemplo.com', 'email')).toBe(false);
+        expect(validateInput('@exemplo.com', 'email')).toBe(false);
+        expect(validateInput('ana@@exemplo.com', 'email')).toBe(false);
+    });
+
+    it('validates Brazilian phone numbers with 10 or 11 digits', () => {
+        expect(validateInput('(11) 3456-7890', 'phone_br')).toBe(true);
+        expect(validateInput('(11) 91234-5678', 'phone_br')).toBe(true);
+        expect(validateInput('+55 (11) 91234-5678', 'phone_br')).toBe(true);
+        expect(validateInput('11912345678', 'phone_br')).toBe(true);
+        expect(validateInput('(11) 3456-789', 'phone_br')).toBe(false);
+        expect(validateInput('(11) 91234-56789', 'phone_br')).toBe(false);
+        expect(validateInput('+55', 'phone_br')).toBe(false);
+        expect(validateInput('telefone', 'phone_br')).toBe(false);
+    });
+
+    it('recognizes email and phone_br by name', () => {
+        expect(isKnownValidator('email')).toBe(true);
+        expect(isKnownValidator('phone_br')).toBe(true);
+    });
+
     it('validates real dates in the Brazilian format', () => {
         expect(validateInput('29/02/2028', 'date_br')).toBe(true);
         expect(validateInput('29/02/2027', 'date_br')).toBe(false);
