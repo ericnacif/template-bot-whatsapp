@@ -70,6 +70,21 @@ describe('health server', () => {
         }
     });
 
+    it('cuts connections that are still busy after the shutdown deadline', async () => {
+        const server = startHttpServer({
+            port: 0,
+            routes: [{ method: 'GET', path: '/slow', handle: () => new Promise(() => undefined) }],
+        });
+        await once(server, 'listening');
+        const { port } = server.address() as AddressInfo;
+        const pending = fetch(`http://127.0.0.1:${String(port)}/slow`).catch(() => 'cut');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        await closeHttpServer(server, { forceAfterMs: 20 });
+
+        expect(await pending).toBe('cut');
+    });
+
     it('answers 404 for unknown routes', async () => {
         const server = startHttpServer({ port: 0 });
         await once(server, 'listening');

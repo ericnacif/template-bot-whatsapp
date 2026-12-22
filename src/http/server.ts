@@ -24,6 +24,8 @@ export interface HttpRoute {
 
 export interface HttpServerOptions {
     port?: number;
+    /** Interface to listen on; `::` for IPv6 (dual-stack where the OS allows). */
+    host?: string;
     getStatus?: () => HealthStatus;
     routes?: readonly HttpRoute[];
 }
@@ -39,6 +41,7 @@ export interface HttpServerOptions {
  */
 export function startHttpServer({
     port = defaultConfig.http.port,
+    host = defaultConfig.http.host,
     getStatus = () => ({ ready: false }),
     routes = [],
 }: HttpServerOptions = {}): http.Server {
@@ -79,7 +82,7 @@ export function startHttpServer({
     });
 
     server.on('error', (error) => logError('http_server_failed', { error: error.message }));
-    server.listen(port, '0.0.0.0', () => {
+    server.listen(port, host, () => {
         const { port: boundPort } = server.address() as AddressInfo;
         logInfo('http_server_ready', {
             port: boundPort,
@@ -132,9 +135,25 @@ export class PayloadTooLargeError extends Error {
     }
 }
 
-export function closeHttpServer(server: http.Server | null): Promise<void> {
-    if (!server) return Promise.resolve();
+/**
+ * Stops accepting connections and resolves once open requests finish. Connections still busy
+ * after `forceAfterMs` are cut, so a slow client cannot hold the shutdown.
+ */
+export function closeHttpServer(
+    server: http.Server | null,
+    { forceAfterMs = 5000 }: { forceAfterMs?: number } = {},
+): Promise<void> {
+    if (!server?.listening) return Promise.resolve();
     return new Promise((resolve, reject) => {
-        server.close((error) => (error ? reject(error) : resolve()));
+        const force = setTimeout(() => {
+            server.closeAllConnections();
+        }, forceAfterMs);
+        force.unref();
+        server.close((error) => {
+            clearTimeout(force);
+            if (error) reject(error);
+            else resolve();
+        });
+        server.closeIdleConnections();
     });
 }

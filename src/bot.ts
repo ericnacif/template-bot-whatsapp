@@ -16,6 +16,8 @@ import type { RateLimiter } from './middlewares/rateLimiter.ts';
 import { createRateLimiter } from './middlewares/rateLimiter.ts';
 import { errorMessage } from './utils/errors.ts';
 import { KeyedQueue } from './utils/keyedQueue.ts';
+import type { ContactLock } from './utils/contactLock.ts';
+import { createContactLock } from './utils/contactLock.ts';
 import { createLeadStore } from './utils/leadStore.ts';
 import { MESSAGES } from './utils/messages.ts';
 import type { RedisConnection } from './utils/redisConnection.ts';
@@ -40,6 +42,8 @@ export interface BotDependencies {
     redis: RedisConnection | undefined;
     /** How long `stop()` waits for queued messages; defaults to 8 seconds. */
     drainTimeoutMs: number;
+    /** Serializes a contact's messages across instances; a Redis lock when `redis` is given. */
+    contactLock: ContactLock;
 }
 
 export interface Bot {
@@ -85,6 +89,9 @@ export function createBot(
             },
         });
     const queue = new KeyedQueue();
+    const contactLock = overrides.contactLock ?? createContactLock(overrides.redis);
+    /** Messages between the channel and the queue (rate limit check), so shutdown waits for them. */
+    const inFlight = new Set<Promise<void>>();
     let sweepTimer: NodeJS.Timeout | null = null;
 
     async function replySafely(message: IncomingMessage, text: string): Promise<void> {
@@ -127,10 +134,25 @@ export function createBot(
             return;
         }
 
-        await queue.enqueue(message.from, () => process(message));
+        await queue.enqueue(message.from, () =>
+            contactLock.run(message.from, () => process(message)),
+        );
     }
 
-    provider.onMessage(handle);
+    provider.onMessage((message) => {
+        const task = handle(message);
+        inFlight.add(task);
+        return task.finally(() => inFlight.delete(task));
+    });
+
+    /** Everything accepted so far, from the channel to the end of processing. */
+    async function idle(): Promise<void> {
+        do {
+            await provider.drain?.();
+            await Promise.allSettled([...inFlight]);
+            await queue.idle();
+        } while (inFlight.size > 0 || queue.size() > 0);
+    }
 
     const routes: HttpRoute[] = [metrics.route];
     if (config.admin.apiToken !== undefined) {
@@ -155,7 +177,7 @@ export function createBot(
             const drainTimeoutMs = overrides.drainTimeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
             let drainTimer: NodeJS.Timeout | undefined;
             const drained = await Promise.race([
-                queue.idle().then(() => true),
+                idle().then(() => true),
                 new Promise<boolean>((resolve) => {
                     drainTimer = setTimeout(() => resolve(false), drainTimeoutMs);
                 }),

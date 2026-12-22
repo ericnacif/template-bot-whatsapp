@@ -32,7 +32,14 @@ export class PostgresLeadStore implements LeadStore {
 
     constructor({ connectionString, migrationsDir = 'migrations' }: PostgresLeadStoreOptions) {
         this.migrationsDir = path.resolve(process.cwd(), migrationsDir);
-        this.pool = new pg.Pool({ connectionString, max: 5 });
+        this.pool = new pg.Pool({
+            connectionString,
+            max: 5,
+            // Without limits, an unreachable database would hold the contact's queue forever.
+            connectionTimeoutMillis: 5000,
+            query_timeout: 10_000,
+            idleTimeoutMillis: 30_000,
+        });
         this.pool.on('error', (error) =>
             logError('postgres_pool_error', { error: errorMessage(error) }),
         );

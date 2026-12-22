@@ -13,6 +13,8 @@ describe('messageFilter', () => {
         [{ from: '123@c.us', body: '   ' }, 'empty message'],
         [{ from: '123@c.us', body: 'oi', fromMe: true }, 'own message'],
         [{ from: 'canal@newsletter', body: 'oi' }, 'not a private chat'],
+        [{ from: '123@c.us', body: 'oi', isStatus: true }, 'status post'],
+        [{ from: '123@c.us', body: 'oi', broadcast: true }, 'broadcast list'],
     ])('ignores %o (%s)', (message, _reason) => {
         expect(shouldIgnore(message)).toBe(true);
     });

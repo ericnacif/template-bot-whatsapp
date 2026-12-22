@@ -186,6 +186,36 @@ describe('createBot', () => {
         expect(events).toEqual(['message done', 'provider.stop']);
     });
 
+    it('waits for messages the channel accepted but has not delivered yet', async () => {
+        const events: string[] = [];
+        const { bot, provider } = setup({
+            router: vi.fn(async () => {
+                events.push('processed');
+            }),
+        });
+        let release: () => void = () => undefined;
+        const accepted = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        Object.assign(provider, {
+            // Like the Cloud API: the webhook was acknowledged and is still being deduplicated.
+            drain: async () => {
+                await accepted;
+                await provider.deliver(makeMessage('oi', '5511900000009@c.us'));
+            },
+        });
+        vi.spyOn(provider, 'stop').mockImplementation(async () => {
+            events.push('provider.stop');
+        });
+        await bot.start();
+
+        const stopping = bot.stop();
+        release();
+        await stopping;
+
+        expect(events).toEqual(['processed', 'provider.stop']);
+    });
+
     it('stops waiting for the queue after the drain timeout', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const router = vi.fn(() => new Promise<void>(() => undefined));

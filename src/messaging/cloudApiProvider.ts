@@ -264,6 +264,7 @@ export class CloudApiProvider implements MessagingProvider {
     private readonly sleep: (ms: number) => Promise<void>;
     private handler: MessageHandler | null = null;
     private running = false;
+    private readonly pending = new Set<Promise<void>>();
 
     constructor({
         fetch: fetchImpl = globalThis.fetch,
@@ -307,6 +308,13 @@ export class CloudApiProvider implements MessagingProvider {
 
     isReady(): boolean {
         return this.running;
+    }
+
+    /** Waits for acknowledged webhooks that are still being processed. */
+    async drain(): Promise<void> {
+        while (this.pending.size > 0) {
+            await Promise.allSettled([...this.pending]);
+        }
     }
 
     /** Sends a text to the contact through the Graph API. */
@@ -462,7 +470,9 @@ export class CloudApiProvider implements MessagingProvider {
         // after the 200.
         sendJson(response, 200, { status: 'received' });
         for (const message of extractMessages(payload, this.credentials.phoneNumberId)) {
-            void this.dispatch(message);
+            const task = this.dispatch(message);
+            this.pending.add(task);
+            void task.finally(() => this.pending.delete(task));
         }
     }
 

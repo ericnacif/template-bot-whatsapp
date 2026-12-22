@@ -21,6 +21,11 @@ export interface MessagingProvider {
     stop(): Promise<void>;
     /** Whether the channel is connected and delivering messages. */
     isReady(): boolean;
+    /**
+     * Resolves once messages the channel already accepted have reached the handler and been
+     * processed (e.g. webhooks acknowledged but still being deduplicated). Used on shutdown.
+     */
+    drain?(): Promise<void>;
     /** HTTP routes the channel needs (e.g. a webhook), served alongside /health. */
     readonly routes?: readonly HttpRoute[];
 }

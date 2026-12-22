@@ -61,6 +61,18 @@ describe('WwebjsProvider', () => {
         expect(handler.mock.calls[1]?.[0]).not.toHaveProperty('unsupportedType');
     });
 
+    it('does not forward status posts or broadcasts, even as media', async () => {
+        const handler = vi.fn().mockResolvedValue(undefined);
+        provider.onMessage(handler);
+        await provider.start();
+
+        client.emit('message', { ...makeMessage('oi'), isStatus: true });
+        client.emit('message', { ...makeMessage('oi'), broadcast: true });
+        client.emit('message', { ...makeMessage(''), type: 'image', isStatus: true });
+
+        expect(handler).not.toHaveBeenCalled();
+    });
+
     it('does not forward groups, status updates or own messages', async () => {
         const handler = vi.fn().mockResolvedValue(undefined);
         provider.onMessage(handler);
@@ -90,14 +102,61 @@ describe('WwebjsProvider', () => {
     });
 
     it('resets to the initial delay after connecting and reconnects on drop', async () => {
+        client.initialize.mockRejectedValueOnce(new Error('falha 1'));
+        client.initialize.mockRejectedValueOnce(new Error('falha 2'));
         await provider.start();
+        await vi.advanceTimersByTimeAsync(1000); // second attempt fails; the next wait is 2000
+        await vi.advanceTimersByTimeAsync(2000); // third attempt succeeds
+        expect(client.initialize).toHaveBeenCalledTimes(3);
         client.emit('ready');
 
         client.emit('disconnected', 'NAVIGATION');
         expect(provider.isReady()).toBe(false);
 
+        await vi.advanceTimersByTimeAsync(999);
+        expect(client.initialize).toHaveBeenCalledTimes(3);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(client.initialize).toHaveBeenCalledTimes(4);
+    });
+
+    it('closes the old browser before every reconnection attempt', async () => {
+        const order: string[] = [];
+        client.initialize.mockImplementation(async () => {
+            order.push('initialize');
+        });
+        client.destroy.mockImplementation(async () => {
+            order.push('destroy');
+        });
+        await provider.start();
+        client.emit('disconnected', 'LOGOUT');
         await vi.advanceTimersByTimeAsync(1000);
+
+        expect(order).toEqual(['initialize', 'destroy', 'initialize']);
+    });
+
+    it('still reconnects when closing the old browser fails', async () => {
+        client.destroy.mockRejectedValueOnce(new Error('já fechado'));
+        await provider.start();
+        client.emit('disconnected', 'LOGOUT');
+        await vi.advanceTimersByTimeAsync(1000);
+
         expect(client.initialize).toHaveBeenCalledTimes(2);
+    });
+
+    it('never runs two initializations at once', async () => {
+        let finish: () => void = () => undefined;
+        client.initialize.mockImplementationOnce(
+            () =>
+                new Promise<void>((resolve) => {
+                    finish = resolve;
+                }),
+        );
+        void provider.start();
+        client.emit('disconnected', 'NAVIGATION');
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(client.initialize).toHaveBeenCalledTimes(1);
+        finish();
     });
 
     it('marks itself not ready on authentication failure', async () => {

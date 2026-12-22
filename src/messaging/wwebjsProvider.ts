@@ -171,6 +171,20 @@ export class WwebjsProvider implements MessagingProvider {
         }
     }
 
+    /**
+     * whatsapp-web.js leaves Chromium running after a logout or a failed `initialize()`;
+     * starting again without closing it would launch a second browser on the same profile.
+     */
+    private async reconnect(): Promise<void> {
+        if (this.stopped) return;
+        try {
+            await this.client.destroy();
+        } catch (error) {
+            logWarn('client_destroy_failed', { error: errorMessage(error) });
+        }
+        await this.initialize();
+    }
+
     private scheduleReconnect(): void {
         if (this.stopped || this.reconnectTimer) return;
         const delayMs = this.reconnectDelay;
@@ -178,7 +192,7 @@ export class WwebjsProvider implements MessagingProvider {
 
         this.reconnectTimer = setTimeout(() => {
             this.reconnectTimer = null;
-            void this.initialize();
+            void this.reconnect();
         }, delayMs);
         this.reconnectTimer.unref();
         this.reconnectDelay = Math.min(this.reconnectDelay * 2, this.maxDelayMs);
