@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WwebjsClient } from '../src/messaging/wwebjsProvider.ts';
-import { WwebjsProvider } from '../src/messaging/wwebjsProvider.ts';
+import { systemBrowserPath, WwebjsProvider } from '../src/messaging/wwebjsProvider.ts';
 import type { IncomingMessage } from '../src/domain/types.ts';
 import { makeMessage } from './helpers.ts';
 
@@ -199,5 +199,21 @@ describe('WwebjsProvider', () => {
     it('shows the QR code in the terminal', () => {
         client.emit('qr', 'codigo-qr');
         expect(console.log).toHaveBeenCalled();
+    });
+});
+
+describe('systemBrowserPath', () => {
+    it('uses the configured path when there is one', () => {
+        expect(systemBrowserPath({ PUPPETEER_EXECUTABLE_PATH: '/opt/chrome' })).toBe('/opt/chrome');
+    });
+
+    it("leaves the choice to Puppeteer when it may download its own browser", () => {
+        expect(systemBrowserPath({ PUPPETEER_EXECUTABLE_PATH: '' })).toBeUndefined();
+    });
+
+    it('falls back to the system Chromium in the image, even when the path came empty', () => {
+        const env = { PUPPETEER_SKIP_DOWNLOAD: 'true', PUPPETEER_EXECUTABLE_PATH: '' };
+        expect(systemBrowserPath(env, () => true)).toBe('/usr/bin/chromium');
+        expect(systemBrowserPath(env, () => false)).toBeUndefined();
     });
 });

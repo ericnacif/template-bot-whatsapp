@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import qrcode from 'qrcode-terminal';
 import wwebjs from 'whatsapp-web.js';
 import { defaultConfig } from '../config.ts';
@@ -10,6 +11,9 @@ import { installPuppeteerCompat } from './puppeteerCompat.ts';
 
 /** A whatsapp-web.js message: the bot's fields plus its `type` (`chat` for text). */
 export type WwebjsMessage = IncomingMessage & { readonly type?: string };
+
+/** Where Debian (and the Docker image) installs Chromium. */
+const SYSTEM_CHROMIUM = '/usr/bin/chromium';
 
 /** Types whose `body` is what the contact typed or tapped. */
 const TEXT_TYPES = new Set(['chat', 'buttons_response', 'list_response', 'template_button_reply']);
@@ -68,8 +72,25 @@ export interface WwebjsProviderOptions {
     maxDelayMs?: number;
 }
 
+/**
+ * The system Chromium when Puppeteer was told not to download its own (the Docker image sets
+ * PUPPETEER_SKIP_DOWNLOAD and installs /usr/bin/chromium). Elsewhere Puppeteer picks its own.
+ */
+export function systemBrowserPath(
+    env: NodeJS.ProcessEnv = process.env,
+    exists: (path: string) => boolean = existsSync,
+): string | undefined {
+    if (env.PUPPETEER_EXECUTABLE_PATH) return env.PUPPETEER_EXECUTABLE_PATH;
+    if (env.PUPPETEER_SKIP_DOWNLOAD !== 'true') return undefined;
+    return exists(SYSTEM_CHROMIUM) ? SYSTEM_CHROMIUM : undefined;
+}
+
 function createDefaultClient(browserPath: string | undefined): WwebjsClient {
     installPuppeteerCompat();
+    // An empty value (an `.env` line with nothing after `=`, passed by Compose's env_file)
+    // replaces the image's path, and Puppeteer reads `''` as "use my own Chrome", which the
+    // image never downloads. Treat empty as unset and fall back to the system browser.
+    if (process.env.PUPPETEER_EXECUTABLE_PATH === '') delete process.env.PUPPETEER_EXECUTABLE_PATH;
     return new wwebjs.Client({
         authStrategy: new wwebjs.LocalAuth(),
         // The default cache folder (./.wwebjs_cache) is not writable by the image's user, and
@@ -78,7 +99,7 @@ function createDefaultClient(browserPath: string | undefined): WwebjsClient {
         webVersionCache: { type: 'local', path: '.wwebjs_auth/web-cache' },
         puppeteer: {
             headless: true,
-            executablePath: browserPath,
+            executablePath: browserPath ?? systemBrowserPath(),
             args: ['--no-sandbox', '--disable-setuid-sandbox'],
         },
     });

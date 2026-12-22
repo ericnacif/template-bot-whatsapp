@@ -2,7 +2,7 @@ name: Publish image
 
 # Publishes the image to GitHub Container Registry on every release. Nothing is pushed unless
 # the CI checks pass on the released commit and both architectures pass a Trivy scan and the
-# simulator smoke test. Actions are pinned to a commit: a moved tag cannot change what runs here.
+# simulator and Chromium smoke tests. Actions are pinned to a commit: a moved tag cannot change what runs here.
 #
 # `workflow_dispatch` republishes a version without cutting another release. Run it from a
 # version tag (v3.0.0 → 3.0.0, 3.0, 3) or from main (→ main and sha-<short>); other refs are
@@ -15,8 +15,10 @@ on:
 permissions:
     contents: read
 
+# One group for every ref: two stable releases running side by side could both push `latest`,
+# and the older one finishing last would win. Queued runs wait instead.
 concurrency:
-    group: publish-image-${{ github.ref }}
+    group: publish-image
     cancel-in-progress: false
 
 jobs:
@@ -67,8 +69,12 @@ jobs:
 
             # v3.0.0 → 3.0.0, 3.0, 3, sha-<short> and latest. main → main and sha-<short>. `latest` only
             # moves on a stable release, never on a pre-release or a manual run from main.
+            # GHCR shows a multi-arch package's description from the index annotations, so the
+            # annotations go on the index as well as on each platform's manifest.
             - name: Image metadata
               id: meta
+              env:
+                  DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
               uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
               with:
                   images: ${{ env.IMAGE }}
@@ -82,7 +88,11 @@ jobs:
                       type=sha
                   labels: |
                       org.opencontainers.image.title=template-bot-whatsapp
-                      org.opencontainers.image.description=WhatsApp bot in TypeScript with declarative JSON flows, lead capture and human handoff
+                      org.opencontainers.image.description=TypeScript WhatsApp customer-service bot: official Cloud API or WhatsApp Web, JSON flows validated at load time, lead capture, human handoff, Redis, Prometheus metrics and Docker.
+                      org.opencontainers.image.licenses=MIT
+                  annotations: |
+                      org.opencontainers.image.title=template-bot-whatsapp
+                      org.opencontainers.image.description=TypeScript WhatsApp customer-service bot: official Cloud API or WhatsApp Web, JSON flows validated at load time, lead capture, human handoff, Redis, Prometheus metrics and Docker.
                       org.opencontainers.image.licenses=MIT
 
             # Each architecture is built once, without cache for the runtime stage, so Chromium
@@ -136,6 +146,16 @@ jobs:
                           | tee "simulate-$arch.log"
                       grep -q 'Pousada Serra Verde' "simulate-$arch.log"
                   done
+                  # The demo never opens a browser. Chromium loads every library it links just to
+                  # print its version, which runs on both; rendering a page under QEMU is too
+                  # fragile, so the full page check runs natively on amd64 (as in CI).
+                  for arch in amd64 arm64; do
+                      docker run --rm --platform "linux/$arch" --entrypoint chromium \
+                          "template-bot-whatsapp:$arch" --version
+                  done
+                  docker run --rm --entrypoint chromium template-bot-whatsapp:amd64 \
+                      --headless --no-sandbox --disable-gpu --dump-dom about:blank \
+                      | grep -q '<body>'
 
             - name: Push
               id: build

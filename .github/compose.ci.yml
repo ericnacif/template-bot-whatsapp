@@ -1,0 +1,15 @@
+# Test databases for the quality job: the Redis and Postgres services of docker-compose.yml, so
+# CI always runs the images Dependabot keeps current there, published on localhost with a
+# database whose name contains "test" (the integration tests refuse any other).
+services:
+    redis:
+        ports:
+            - '127.0.0.1:6379:6379'
+
+    postgres:
+        environment:
+            POSTGRES_DB: bot_test
+        ports:
+            - '127.0.0.1:5432:5432'
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-U', 'bot', '-d', 'bot_test']
