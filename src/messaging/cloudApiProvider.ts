@@ -3,7 +3,7 @@ import type http from 'node:http';
 import type { Config } from '../config.ts';
 import type { IncomingMessage, MenuChoice } from '../domain/types.ts';
 import type { HttpRoute } from '../http/server.ts';
-import { PayloadTooLargeError, readBody, sendJson, sendText } from '../http/server.ts';
+import { PayloadTooLargeError, readBody, requestUrl, sendJson, sendText } from '../http/server.ts';
 import { anonymizeUserId, logDebug, logError, logWarn } from '../middlewares/logger.ts';
 import { errorMessage } from '../utils/errors.ts';
 import type { MessageDeduplicator } from './deduplicator.ts';
@@ -225,15 +225,24 @@ function readMessage(value: unknown): CloudInboundMessage | undefined {
  * Media, locations, contacts, other interactive replies and the messages Meta itself cannot
  * represent (`unsupported`) come back flagged with `unsupportedType`. Delivery statuses,
  * reactions and system notices are ignored.
+ *
+ * A webhook belongs to the Meta app, so it also receives events for every other number on the
+ * app; with `phoneNumberId`, only messages sent to that number are returned.
  */
-export function extractMessages(payload: unknown): CloudInboundMessage[] {
+export function extractMessages(payload: unknown, phoneNumberId?: string): CloudInboundMessage[] {
     if (!isRecord(payload) || payload.object !== 'whatsapp_business_account') return [];
     return asArray(payload.entry)
         .flatMap((entry) => (isRecord(entry) ? asArray(entry.changes) : []))
         .filter((change) => isRecord(change) && change.field === 'messages')
-        .flatMap((change) =>
-            isRecord(change) && isRecord(change.value) ? asArray(change.value.messages) : [],
-        )
+        .flatMap((change) => {
+            if (!isRecord(change) || !isRecord(change.value)) return [];
+            const target = stringField(change.value.metadata, 'phone_number_id');
+            if (phoneNumberId !== undefined && target !== phoneNumberId) {
+                logDebug('cloud_message_other_number');
+                return [];
+            }
+            return asArray(change.value.messages);
+        })
         .map(readMessage)
         .filter((message) => message !== undefined);
 }
@@ -394,7 +403,7 @@ export class CloudApiProvider implements MessagingProvider {
 
     /** Webhook verification Meta performs when the URL is saved in the dashboard. */
     private verifyWebhook(request: http.IncomingMessage, response: http.ServerResponse): void {
-        const params = new URL(request.url ?? '/', 'http://localhost').searchParams;
+        const params = requestUrl(request)?.searchParams ?? new URLSearchParams();
         const mode = params.get('hub.mode');
         const token = params.get('hub.verify_token') ?? '';
         const challenge = params.get('hub.challenge') ?? '';
@@ -452,7 +461,7 @@ export class CloudApiProvider implements MessagingProvider {
         // Meta resends events that are not acknowledged quickly, so processing continues
         // after the 200.
         sendJson(response, 200, { status: 'received' });
-        for (const message of extractMessages(payload)) {
+        for (const message of extractMessages(payload, this.credentials.phoneNumberId)) {
             void this.dispatch(message);
         }
     }

@@ -208,3 +208,132 @@ describe('configurableFlow — interactive menus and unsupported messages', () =
         expect(sticker.reply).toHaveBeenCalledWith('Só texto, por favor.');
     });
 });
+
+describe('configurableFlow — chaining, handoff expiry and lead reset', () => {
+    const chained = validateFlow({
+        id: 'chained',
+        initialStep: 'intro',
+        triggerWords: ['oi'],
+        handoff: { node: 'human', keywords: ['atendente'], durationMinutes: 30 },
+        nodes: {
+            intro: { type: 'message', message: 'Bem-vindo!', next: 'ask' },
+            ask: { type: 'input', message: 'Qual é o seu nome?', field: 'name', next: 'save' },
+            save: { type: 'save_lead', message: 'Salvo, {{lead.name}}.', next: 'menu' },
+            menu: {
+                type: 'menu',
+                message: 'Menu: 1 - atendente',
+                options: { '1': { next: 'human' } },
+            },
+            human: { type: 'handoff', message: 'Chamando uma pessoa.' },
+            shortHuman: { type: 'handoff', message: 'Já volto.', durationMinutes: 5 },
+        },
+    });
+
+    function context(start = Date.UTC(2026, 8, 15, 12)) {
+        let clock = start;
+        const sessions = new InMemorySessionStore({ ttlMs: 24 * 60 * 60_000 });
+        const leads = new MemoryLeadStore();
+        const deps = { flow: chained, sessions, leads, now: () => clock };
+        return {
+            sessions,
+            leads,
+            advance: (minutes: number) => {
+                clock += minutes * 60_000;
+            },
+            send: async (body: string, user = '5511900000100@c.us') => {
+                const message = makeMessage(body, user);
+                await configurableFlow(message, deps);
+                return message.reply.mock.calls.map(([text]) => text);
+            },
+        };
+    }
+
+    it('enters the next node of message and save_lead nodes, so its prompt is sent', async () => {
+        const { send, sessions } = context();
+
+        expect(await send('oi')).toEqual(['Bem-vindo!', 'Qual é o seu nome?']);
+        expect(await send('Ana Souza')).toEqual(['Salvo, Ana Souza.', 'Menu: 1 - atendente']);
+        expect((await sessions.get('5511900000100@c.us')).step).toBe('menu');
+    });
+
+    it('refuses to loop through nodes that never wait for the contact', async () => {
+        const loop = validateFlow({
+            id: 'loop',
+            initialStep: 'a',
+            triggerWords: ['oi'],
+            nodes: {
+                a: { type: 'message', message: 'A', next: 'b' },
+                b: { type: 'message', message: 'B', next: 'a' },
+            },
+        });
+        const message = makeMessage('oi', '5511900000101@c.us');
+        await expect(
+            configurableFlow(message, {
+                flow: loop,
+                sessions: new InMemorySessionStore(),
+                leads: new MemoryLeadStore(),
+            }),
+        ).rejects.toThrow(/without waiting for the contact/);
+        expect(message.reply).toHaveBeenCalledTimes(10);
+    });
+
+    it('stays silent during the handoff and answers again once it expires', async () => {
+        const { send, sessions, advance } = context();
+        const user = '5511900000102@c.us';
+
+        await send('atendente', user);
+        const session = await sessions.get(user);
+        expect(session.step).toBe('human_handoff');
+        expect(session.handoffUntil).toBe(Date.UTC(2026, 8, 15, 12) + 30 * 60_000);
+
+        advance(29);
+        expect(await send('alguém aí?', user)).toEqual([]);
+
+        advance(2);
+        expect(await send('alguém aí?', user)).toEqual([expect.stringContaining('oi')]);
+        expect((await sessions.get(user)).step).toBe('idle');
+    });
+
+    it('prefers the node duration, then the flow one, then 60 minutes', async () => {
+        const start = Date.UTC(2026, 8, 15, 12);
+        const { sessions } = context(start);
+        const user = '5511900000103@c.us';
+        const base = {
+            sessions,
+            leads: new MemoryLeadStore(),
+            now: () => start,
+        };
+
+        const viaNode = validateFlow({ ...chained, initialStep: 'shortHuman' });
+        await configurableFlow(makeMessage('oi', user), { ...base, flow: viaNode });
+        expect((await sessions.get(user)).handoffUntil).toBe(start + 5 * 60_000);
+
+        const noFlowDuration = validateFlow({
+            ...chained,
+            handoff: { node: 'human', keywords: ['atendente'] },
+        });
+        await configurableFlow(makeMessage('atendente', user), { ...base, flow: noFlowDuration });
+        expect((await sessions.get(user)).handoffUntil).toBe(start + 60 * 60_000);
+    });
+
+    it('starts every new conversation with an empty lead', async () => {
+        const { send, sessions, leads } = context();
+        const user = '5511900000104@c.us';
+
+        await send('oi', user);
+        await send('Ana Souza', user);
+        expect((await sessions.get(user)).lead).toEqual({});
+
+        await send('oi', user);
+        await send('Bruno Lima', user);
+        const saved = await leads.list({ limit: 10 });
+        expect(saved.map((lead) => lead.name).sort()).toEqual(['Ana Souza', 'Bruno Lima']);
+
+        await send('oi', user);
+        const midway = await sessions.get(user);
+        midway.lead = { name: 'Rascunho' };
+        await sessions.set(user, midway);
+        await send('oi', user);
+        expect((await sessions.get(user)).lead).toEqual({});
+    });
+});

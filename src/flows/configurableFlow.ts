@@ -9,6 +9,11 @@ import { renderTemplate } from '../utils/template.ts';
 import type { AiReplyNode, Flow } from './types.ts';
 
 const DEFAULT_HANDOFF_MINUTES = 60;
+/**
+ * Most nodes one message may pass through (`message` → `next` → …). A flow that loops through
+ * nodes that never wait for the contact would otherwise send messages until the stack overflows.
+ */
+const MAX_CHAINED_NODES = 10;
 
 export interface FlowDependencies {
     flow: Flow;
@@ -30,6 +35,8 @@ interface FlowContext {
     now: () => number;
     onLeadSaved?: ((lead: Lead) => void) | undefined;
     ai?: AiProvider | undefined;
+    /** Nodes entered so far while handling this message. */
+    depth: number;
 }
 
 function normalized(value: string): string {
@@ -83,6 +90,12 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
     const { flow, message, session, sessions, leads, now, onLeadSaved, ai } = context;
     const node = flow.nodes[nodeId];
     if (!node) throw new Error(`Node "${nodeId}" does not exist in flow "${flow.id}".`);
+    context.depth += 1;
+    if (context.depth > MAX_CHAINED_NODES) {
+        throw new Error(
+            `Flow "${flow.id}" passed through ${String(MAX_CHAINED_NODES)} nodes without waiting for the contact; check for a loop at "${nodeId}".`,
+        );
+    }
     const templateContext = { lead: session.lead ?? {}, flow };
 
     switch (node.type) {
@@ -104,14 +117,17 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
             };
             await leads.save(savedLead);
             onLeadSaved?.(savedLead);
-            session.step = node.next ?? 'idle';
+            session.step = 'idle';
             session.lead = {};
             await sessions.set(message.from, session);
-            return message.reply(renderTemplate(node.message, { ...templateContext, savedLead }));
+            await message.reply(renderTemplate(node.message, { ...templateContext, savedLead }));
+            return node.next ? enterNode(node.next, context) : undefined;
         }
         case 'message':
-            session.step = node.next ?? 'idle';
-            break;
+            session.step = 'idle';
+            await sessions.set(message.from, session);
+            await message.reply(renderTemplate(node.message, templateContext));
+            return node.next ? enterNode(node.next, context) : undefined;
         case 'ai_reply':
             if (!ai) return skipAi(node, context);
             session.step = nodeId;
@@ -159,6 +175,7 @@ export async function configurableFlow(
         now,
         onLeadSaved,
         ai,
+        depth: 0,
     };
     const noContext = flow.messages?.noContext ?? MESSAGES.noContext;
 

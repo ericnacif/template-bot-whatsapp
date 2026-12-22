@@ -4,12 +4,12 @@ import { logWarn } from '../middlewares/logger.ts';
 import { ADMIN_PAGE_CSP, ADMIN_PAGE_HTML } from './adminPage.ts';
 import { bearerTokenMatcher } from './bearerAuth.ts';
 import type { HttpRoute } from './server.ts';
-import { sendJson } from './server.ts';
+import { requestUrl, sendJson } from './server.ts';
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 export interface AdminApiOptions {
-    /** Token exigido em `Authorization: Bearer <token>`. */
+    /** Token required in `Authorization: Bearer <token>`. */
     token: string;
     leads: LeadStore;
     sessions: SessionStore;
@@ -64,7 +64,7 @@ export function createAdminRoutes({
             method: 'GET',
             path: '/api/leads',
             handle: guard(async (request, response) => {
-                const params = new URL(request.url ?? '/', 'http://localhost').searchParams;
+                const params = requestUrl(request)?.searchParams ?? new URLSearchParams();
                 const rawLimit = params.get('limit');
                 const limit = rawLimit === null ? DEFAULT_LIMIT : Number(rawLimit);
                 if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {

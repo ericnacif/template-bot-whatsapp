@@ -28,6 +28,28 @@ describe('InMemoryRateLimiter', () => {
         expect(await limiter.consume('u1')).toBe('still_limited');
     });
 
+    it('lets the contact back in once the window has slid past, even if they kept typing', async () => {
+        vi.useFakeTimers();
+        try {
+            vi.setSystemTime(Date.UTC(2026, 11, 22, 12));
+            const limiter = new InMemoryRateLimiter({ windowMs: 10_000, maxMessages: 2 });
+            expect(await limiter.consume('u1')).toBe('allowed');
+            vi.advanceTimersByTime(1000);
+            expect(await limiter.consume('u1')).toBe('allowed');
+            expect(await limiter.consume('u1')).toBe('limited');
+            for (let second = 0; second < 8; second += 1) {
+                vi.advanceTimersByTime(1000);
+                expect(await limiter.consume('u1')).toBe('still_limited');
+            }
+            expect(limiter.hits.get('u1')).toHaveLength(3);
+
+            vi.advanceTimersByTime(2000);
+            expect(await limiter.consume('u1')).toBe('allowed');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('keeps a separate limit per contact', async () => {
         const limiter = new InMemoryRateLimiter({ windowMs: 1000, maxMessages: 1 });
         expect(await limiter.consume('u1')).toBe('allowed');
@@ -109,6 +131,17 @@ describe.skipIf(!url)('RedisRateLimiter (integration)', () => {
         expect(await first.consume(contact)).toBe('limited');
         expect(await second.consume(contact)).toBe('still_limited');
         expect(await redis.client.pTTL(`ratelimit:${contact}`)).toBeGreaterThan(0);
+    });
+
+    it('does not record attempts past the first rejection', async () => {
+        const contact = `contact-flood-${String(Date.now())}`;
+        const limiter = new RedisRateLimiter(redis, { windowMs: 60_000, maxMessages: 1 });
+
+        expect(await limiter.consume(contact)).toBe('allowed');
+        expect(await limiter.consume(contact)).toBe('limited');
+        expect(await limiter.consume(contact)).toBe('still_limited');
+        expect(await limiter.consume(contact)).toBe('still_limited');
+        expect(await redis.client.zCard(`ratelimit:${contact}`)).toBe(2);
     });
 
     it('forgets hits older than the window', async () => {

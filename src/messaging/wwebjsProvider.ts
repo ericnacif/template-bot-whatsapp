@@ -61,6 +61,10 @@ function createDefaultClient(browserPath: string | undefined): WwebjsClient {
     installPuppeteerCompat();
     return new wwebjs.Client({
         authStrategy: new wwebjs.LocalAuth(),
+        // The default cache folder (./.wwebjs_cache) is not writable by the image's user, and
+        // whatsapp-web.js writes it right after the QR scan; a failure there stops `ready`.
+        // Keep it next to the session, in the volume the bot already owns.
+        webVersionCache: { type: 'local', path: '.wwebjs_auth/web-cache' },
         puppeteer: {
             headless: true,
             executablePath: browserPath,

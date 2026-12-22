@@ -44,6 +44,12 @@ export class InMemoryRateLimiter implements RateLimiter {
         const windowStart = now - this.windowMs;
 
         const recent = (this.hits.get(userId) ?? []).filter((ts) => ts > windowStart);
+        // Past the first rejection nothing more is recorded: someone who keeps typing gets back
+        // in once the window has passed, and the list never grows beyond maxMessages + 1.
+        if (recent.length > this.maxMessages) {
+            this.hits.set(userId, recent);
+            return 'still_limited';
+        }
         recent.push(now);
         this.hits.set(userId, recent);
 
@@ -64,17 +70,23 @@ export class InMemoryRateLimiter implements RateLimiter {
 }
 
 /**
- * Trims the window, records the attempt and counts it in one round trip. The clock is
- * Redis's own (`TIME`), so instances with skewed clocks still agree on the window.
+ * Trims the window, then records and counts the attempt, in one round trip. Like the
+ * in-memory limiter, nothing is recorded past the first rejection. The clock is Redis's own
+ * (`TIME`), so instances with skewed clocks still agree on the window.
  */
 const SLIDING_WINDOW_SCRIPT = `
 local time = redis.call('TIME')
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 local window = tonumber(ARGV[1])
+local max = tonumber(ARGV[3])
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
+local count = redis.call('ZCARD', KEYS[1])
+if count > max then
+    return count + 1
+end
 redis.call('ZADD', KEYS[1], now, now .. '-' .. ARGV[2])
 redis.call('PEXPIRE', KEYS[1], window)
-return redis.call('ZCARD', KEYS[1])
+return count + 1
 `;
 
 /**
@@ -100,7 +112,7 @@ export class RedisRateLimiter implements RateLimiter {
             await this.redis.ready;
             const count = await this.redis.client.eval(SLIDING_WINDOW_SCRIPT, {
                 keys: [`ratelimit:${userId}`],
-                arguments: [String(this.windowMs), crypto.randomUUID()],
+                arguments: [String(this.windowMs), crypto.randomUUID(), String(this.maxMessages)],
             });
             return verdict(Number(count), this.maxMessages);
         } catch (error) {

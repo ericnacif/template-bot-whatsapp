@@ -297,6 +297,49 @@ describe('extractMessages', () => {
         expect(extractMessages(reaction)).toEqual([]);
     });
 
+    it('keeps only messages sent to the configured number', () => {
+        const forNumber = (phoneNumberId: string) => ({
+            object: 'whatsapp_business_account',
+            entry: [
+                {
+                    changes: [
+                        {
+                            field: 'messages',
+                            value: {
+                                metadata: { phone_number_id: phoneNumberId },
+                                messages: [
+                                    {
+                                        from: '1',
+                                        id: phoneNumberId,
+                                        type: 'text',
+                                        text: { body: 'oi' },
+                                    },
+                                ],
+                            },
+                        },
+                    ],
+                },
+            ],
+        });
+        const both = {
+            object: 'whatsapp_business_account',
+            entry: [...forNumber('111').entry, ...forNumber('222').entry],
+        };
+        expect(extractMessages(both, '111').map(({ id }) => id)).toEqual(['111']);
+        expect(extractMessages(both).map(({ id }) => id)).toEqual(['111', '222']);
+    });
+
+    it('ignores messages from other objects and other webhook fields', () => {
+        const text = { from: '1', id: 'w9', type: 'text', text: { body: 'oi' } };
+        const wrap = (object: string, field: string) => ({
+            object,
+            entry: [{ changes: [{ field, value: { messages: [text] } }] }],
+        });
+        expect(extractMessages(wrap('whatsapp_business_account', 'messages'))).toHaveLength(1);
+        expect(extractMessages(wrap('page', 'messages'))).toEqual([]);
+        expect(extractMessages(wrap('whatsapp_business_account', 'account_update'))).toEqual([]);
+    });
+
     it("flags Meta's own unsupported type and unknown interactive replies", () => {
         const single = (message: Record<string, unknown>) => ({
             object: 'whatsapp_business_account',

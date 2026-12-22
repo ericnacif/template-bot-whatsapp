@@ -43,7 +43,12 @@ export function startHttpServer({
     routes = [],
 }: HttpServerOptions = {}): http.Server {
     const server = http.createServer((request, response) => {
-        const { pathname } = new URL(request.url ?? '/', 'http://localhost');
+        const url = requestUrl(request);
+        if (!url) {
+            sendJson(response, 400, { status: 'bad_request' });
+            return;
+        }
+        const { pathname } = url;
         const route = routes.find(
             (item) => item.path === pathname && item.method === request.method,
         );
@@ -83,6 +88,18 @@ export function startHttpServer({
     });
 
     return server;
+}
+
+/**
+ * The request target as a URL, or `undefined` when it cannot be parsed. Node accepts targets
+ * such as `http://[bad` that make `new URL` throw, and a throw here would crash the process.
+ */
+export function requestUrl(request: http.IncomingMessage): URL | undefined {
+    try {
+        return new URL(request.url ?? '/', 'http://localhost');
+    } catch {
+        return undefined;
+    }
 }
 
 export function sendJson(response: http.ServerResponse, statusCode: number, body: unknown): void {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { once } from 'node:events';
+import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { closeHttpServer, startHttpServer } from '../src/http/server.ts';
 
@@ -41,6 +42,29 @@ describe('health server', () => {
                 whatsapp: 'connected',
                 redis: 'disconnected',
             });
+        } finally {
+            await closeHttpServer(server);
+        }
+    });
+
+    it('answers 400 to a target that is not a valid URL instead of crashing', async () => {
+        const server = startHttpServer({ port: 0 });
+        await once(server, 'listening');
+        const { port } = server.address() as AddressInfo;
+
+        try {
+            const socket = net.connect(port, '127.0.0.1');
+            await once(socket, 'connect');
+            socket.write('GET http://[bad HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+            let raw = '';
+            socket.on('data', (chunk: Buffer) => {
+                raw += chunk.toString();
+            });
+            await once(socket, 'close');
+            expect(raw).toMatch(/^HTTP\/1\.1 400/);
+
+            const health = await fetch(`http://127.0.0.1:${String(port)}/health`);
+            expect(health.status).toBe(200);
         } finally {
             await closeHttpServer(server);
         }
