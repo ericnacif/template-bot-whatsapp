@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 // The Redis and PostgreSQL drivers are covered by integration tests that run only when
 // TEST_REDIS_URL and TEST_DATABASE_URL point to disposable services, as in CI. The gate is set
-// about a point below what CI measures; without the services the drivers count as uncovered,
+// about a point below what CI measures (96.5 / 91 / 95.4 / 98 in December 2026); without the services the drivers count as uncovered,
 // so the local floor is lower.
 const withServices = Boolean(process.env.TEST_REDIS_URL && process.env.TEST_DATABASE_URL);
 
@@ -26,7 +26,7 @@ export default defineConfig({
             // tested in src/lifecycle.ts); types have no runtime code.
             exclude: ['src/index.ts', 'src/**/types.ts'],
             thresholds: withServices
-                ? { statements: 94, branches: 88, functions: 92, lines: 95 }
+                ? { statements: 95, branches: 90, functions: 94, lines: 97 }
                 : { statements: 86, branches: 85, functions: 84, lines: 87 },
         },
     },

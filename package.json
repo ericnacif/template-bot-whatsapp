@@ -1,5 +1,6 @@
 {
     "name": "template-bot-whatsapp",
+    "private": true,
     "version": "3.0.0",
     "description": "WhatsApp bot in TypeScript with declarative JSON flows, lead capture, human handoff, Redis sessions and tests",
     "main": "dist/src/index.js",

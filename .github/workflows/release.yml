@@ -65,7 +65,7 @@ jobs:
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
 
-            # v2.1.0 → 2.1.0, 2.1, 2 and latest. main → main and sha-<short>. `latest` only
+            # v3.0.0 → 3.0.0, 3.0, 3, sha-<short> and latest. main → main and sha-<short>. `latest` only
             # moves on a stable release, never on a pre-release or a manual run from main.
             - name: Image metadata
               id: meta
