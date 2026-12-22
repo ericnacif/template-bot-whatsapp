@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file. The format foll
 
 Versions without a link were built in sequence and published together with the next tagged release, so they have no tag of their own.
 
-## [Unreleased]
+## [4.0.0] - 2026-12-22
 
 ### Changed
 
@@ -225,7 +225,7 @@ Major version: the project moved to TypeScript (ES modules), `npm start` now run
 
 First public template: a WhatsApp Web bot in JavaScript with a menu router, a keyword command and AI integration examples.
 
-[Unreleased]: https://github.com/ericnacif/template-bot-whatsapp/compare/v3.0.0...HEAD
+[4.0.0]: https://github.com/ericnacif/template-bot-whatsapp/compare/v3.0.0...v4.0.0
 [3.0.0]: https://github.com/ericnacif/template-bot-whatsapp/compare/v2.5.0...v3.0.0
 [2.5.0]: https://github.com/ericnacif/template-bot-whatsapp/compare/v1.2.0...v2.5.0
 [1.2.0]: https://github.com/ericnacif/template-bot-whatsapp/compare/v1.0.0...v1.2.0
