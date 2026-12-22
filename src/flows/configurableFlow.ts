@@ -172,7 +172,8 @@ export async function configurableFlow(
     message: IncomingMessage,
     { flow, sessions, leads, now = () => Date.now(), onLeadSaved, ai }: FlowDependencies,
 ): Promise<unknown> {
-    const body = message.body.trim();
+    // NUL and unpaired surrogates mean nothing to a person, and jsonb refuses them.
+    const body = message.body.replaceAll('\u0000', '').toWellFormed().trim();
     const input = normalized(body);
     const session = await sessions.get(message.from);
     const context: FlowContext = {

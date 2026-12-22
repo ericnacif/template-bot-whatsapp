@@ -36,6 +36,26 @@ describe('runMigrations without a database', () => {
         expect(release).toHaveBeenCalledWith(true);
     });
 
+    it('takes the advisory lock first and applies the files in version order', async () => {
+        await fs.writeFile(path.join(directory, '0003_third.sql'), 'SELECT 3;');
+        await fs.writeFile(path.join(directory, '0002_second.sql'), 'SELECT 2;');
+        const { pool, query } = fakePool(() => false);
+
+        expect(await runMigrations(pool, directory)).toEqual([
+            '0001_first',
+            '0002_second',
+            '0003_third',
+        ]);
+        const statements = query.mock.calls.map(([sql]) => sql.trim());
+        expect(statements[0]).toBe('SELECT pg_advisory_lock($1)');
+        expect(statements.filter((sql) => /^SELECT \d;$/.test(sql))).toEqual([
+            'SELECT 1;',
+            'SELECT 2;',
+            'SELECT 3;',
+        ]);
+        expect(statements.at(-1)).toBe('SELECT pg_advisory_unlock($1)');
+    });
+
     it('returns a healthy connection to the pool after a rolled-back migration', async () => {
         const { pool, release } = fakePool((sql) => sql === 'SELECT 1;');
 
