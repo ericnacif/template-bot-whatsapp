@@ -542,7 +542,8 @@ export class CloudApiProvider implements MessagingProvider {
         // Meta always signs: a request without a well-formed signature is refused before its
         // body is read, so it costs no memory.
         const header = request.headers['x-hub-signature-256'];
-        const signature = typeof header === 'string' && SIGNATURE_HEADER.test(header) ? header : undefined;
+        const signature =
+            typeof header === 'string' && SIGNATURE_HEADER.test(header) ? header : undefined;
         if (!signature) {
             request.resume();
             logWarn('cloud_webhook_invalid_signature');

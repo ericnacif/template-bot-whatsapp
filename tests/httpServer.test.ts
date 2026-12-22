@@ -149,9 +149,9 @@ describe('readBody', () => {
         }) as unknown as http.IncomingMessage;
 
     it('refuses a declared Content-Length over the limit without reading', async () => {
-        await expect(readBody(request(['x'], { 'content-length': '11' }), 10)).rejects.toBeInstanceOf(
-            PayloadTooLargeError,
-        );
+        await expect(
+            readBody(request(['x'], { 'content-length': '11' }), 10),
+        ).rejects.toBeInstanceOf(PayloadTooLargeError);
     });
 
     it('shares a memory budget between bodies and gives the bytes back afterwards', async () => {

@@ -207,7 +207,7 @@ describe('systemBrowserPath', () => {
         expect(systemBrowserPath({ PUPPETEER_EXECUTABLE_PATH: '/opt/chrome' })).toBe('/opt/chrome');
     });
 
-    it("leaves the choice to Puppeteer when it may download its own browser", () => {
+    it('leaves the choice to Puppeteer when it may download its own browser', () => {
         expect(systemBrowserPath({ PUPPETEER_EXECUTABLE_PATH: '' })).toBeUndefined();
     });
 

@@ -258,7 +258,10 @@ describe('CloudApiProvider', () => {
     });
 
     it("accepts signed bodies up to Meta's 3 MB and refuses larger ones with 413", async () => {
-        const big = JSON.stringify({ object: 'whatsapp_business_account', pad: 'x'.repeat(2_000_000) });
+        const big = JSON.stringify({
+            object: 'whatsapp_business_account',
+            pad: 'x'.repeat(2_000_000),
+        });
         expect((await postWebhook(big, sign(big))).status).toBe(200);
 
         const response = await postWebhook('x'.repeat(3 * 1024 * 1024 + 1), sign('x'));

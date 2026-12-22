@@ -145,7 +145,9 @@ describe('flowLoader with ai_reply', () => {
 
     it('rejects a missing next and a fallbackMessage that is not text', () => {
         expect(() => buildFlow({ next: 'nope' })).toThrow('"nope", which does not exist');
-        expect(() => buildFlow({ fallbackMessage: 42 })).toThrow('"fallbackMessage" must be text');
+        expect(() => buildFlow({ fallbackMessage: 42 })).toThrow(
+            '"fallbackMessage" must be non-empty text',
+        );
     });
 });
 

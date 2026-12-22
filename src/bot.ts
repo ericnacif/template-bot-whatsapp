@@ -105,6 +105,16 @@ export function createBot(
         }
     }
 
+    /** Whether a person is handling the contact; a failed lookup counts as no. */
+    async function inHandoff(contact: string): Promise<boolean> {
+        try {
+            const session = await sessions.get(contact);
+            return session.step === 'human_handoff' && (session.handoffUntil ?? 0) > Date.now();
+        } catch {
+            return false;
+        }
+    }
+
     async function process(message: IncomingMessage): Promise<void> {
         const userHash = anonymizeUserId(message.from);
         const stopTimer = metrics.startProcessingTimer();
@@ -132,8 +142,11 @@ export function createBot(
         if (verdict !== 'allowed') {
             metrics.messageRateLimited();
             logWarn('rate_limited', { userHash: anonymizeUserId(message.from) });
-            // One notice per burst: answering every extra message would feed the flood.
-            if (verdict === 'limited') await replySafely(message, MESSAGES.rateLimited);
+            // One notice per burst: answering every extra message would feed the flood. A contact
+            // talking to a person gets none: the bot stays silent during a handoff.
+            if (verdict === 'limited' && !(await inHandoff(message.from))) {
+                await replySafely(message, MESSAGES.rateLimited);
+            }
             return;
         }
 

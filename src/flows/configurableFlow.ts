@@ -6,6 +6,7 @@ import { errorMessage } from '../utils/errors.ts';
 import { validateInput } from '../utils/inputValidators.ts';
 import { flowMessages, MESSAGES } from '../utils/messages.ts';
 import { renderTemplate } from '../utils/template.ts';
+import { normalized } from './normalize.ts';
 import type { AiReplyNode, Flow } from './types.ts';
 
 export const DEFAULT_HANDOFF_MINUTES = 60;
@@ -39,8 +40,11 @@ interface FlowContext {
     depth: number;
 }
 
-function normalized(value: string): string {
-    return value.trim().toLowerCase();
+/** The menu option the contact picked: its exact key, or the one equal once normalized. */
+function pickOption<T>(options: Record<string, T>, body: string, input: string): T | undefined {
+    if (Object.hasOwn(options, body)) return options[body];
+    const key = Object.keys(options).find((candidate) => normalized(candidate) === input);
+    return key === undefined ? undefined : options[key];
 }
 
 function assertNever(value: never): never {
@@ -191,13 +195,20 @@ export async function configurableFlow(
         return enterNode(flow.initialStep, context);
     }
 
+    // A person is on it: stay silent, also when the contact types the handoff keyword again,
+    // which would otherwise repeat the handoff message and push the deadline back.
+    const handoffActive =
+        session.step === 'human_handoff' &&
+        session.handoffUntil !== undefined &&
+        session.handoffUntil > now();
+    if (handoffActive) return undefined;
+
     const handoffNode = flow.handoff?.node;
     if (handoffNode && (flow.handoff?.keywords ?? []).map(normalized).includes(input)) {
         return enterNode(handoffNode, context);
     }
 
     if (session.step === 'human_handoff') {
-        if (session.handoffUntil && session.handoffUntil > now()) return undefined;
         session.step = 'idle';
         delete session.handoffUntil;
         await sessions.set(message.from, session);
@@ -211,7 +222,7 @@ export async function configurableFlow(
     const node = flow.nodes[session.step];
 
     if (node?.type === 'menu') {
-        const option = Object.hasOwn(node.options, body) ? node.options[body] : undefined;
+        const option = pickOption(node.options, body, input);
         if (!option) return message.reply(node.invalidMessage ?? defaults.invalidOption);
         return enterNode(option.next, context);
     }

@@ -3,6 +3,7 @@ import { createBot } from '../src/bot.ts';
 import type { BotDependencies } from '../src/bot.ts';
 import { loadFlow } from '../src/config/flowLoader.ts';
 import { InMemoryRateLimiter } from '../src/middlewares/rateLimiter.ts';
+import type { ContactLock } from '../src/utils/contactLock.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
 import { MESSAGES } from '../src/utils/messages.ts';
 import type { RedisConnection } from '../src/utils/redisConnection.ts';
@@ -87,6 +88,42 @@ describe('createBot', () => {
         await provider.deliver(again);
         expect(again.reply).not.toHaveBeenCalled();
         expect(router).toHaveBeenCalledTimes(2);
+    });
+
+    it('stays silent over the rate limit while a person handles the contact', async () => {
+        const router = vi.fn().mockResolvedValue(undefined);
+        const { provider, sessions } = setup({
+            router,
+            rateLimiter: new InMemoryRateLimiter({ windowMs: 60_000, maxMessages: 1 }),
+        });
+        const user = '5511900000013@c.us';
+        await sessions.set(user, { step: 'human_handoff', handoffUntil: Date.now() + 60_000 });
+
+        await provider.deliver(makeMessage('1', user));
+        const blocked = makeMessage('2', user);
+        await provider.deliver(blocked);
+
+        expect(blocked.reply).not.toHaveBeenCalled();
+    });
+
+    it('processes each message under the cross-instance contact lock', async () => {
+        const order: string[] = [];
+        const contactLock: ContactLock = {
+            async run<T>(contact: string, task: () => Promise<T>): Promise<T> {
+                order.push(`lock ${contact}`);
+                const result = await task();
+                order.push('unlock');
+                return result;
+            },
+        };
+        const router = vi.fn(async () => {
+            order.push('router');
+        });
+        const { provider } = setup({ router, contactLock });
+
+        await provider.deliver(makeMessage('oi', '5511900000014@c.us'));
+
+        expect(order).toEqual(['lock 5511900000014@c.us', 'router', 'unlock']);
     });
 
     it('processes messages from the same contact in arrival order', async () => {
