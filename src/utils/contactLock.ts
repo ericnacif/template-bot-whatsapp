@@ -24,6 +24,13 @@ end
 return 0
 `;
 
+const EXTEND_SCRIPT = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    return redis.call('PEXPIRE', KEYS[1], ARGV[2])
+end
+return 0
+`;
+
 export interface RedisContactLockOptions {
     /** The lock expires on its own after this long, in case an instance dies holding it. */
     ttlMs?: number;
@@ -33,7 +40,9 @@ export interface RedisContactLockOptions {
 }
 
 /**
- * `SET NX PX` with a random token, released only by its owner. If Redis fails or the wait runs
+ * `SET NX PX` with a random token, released only by its owner. While the task runs, the owner
+ * renews the expiry every third of the TTL, so a slow task (Graph API retries, an AI answer)
+ * keeps the lock; only an instance that died lets it expire. If Redis fails or the wait runs
  * out, the message is processed anyway: a rare race is better than a contact with no answer.
  */
 export class RedisContactLock implements ContactLock {
@@ -56,11 +65,29 @@ export class RedisContactLock implements ContactLock {
         const key = this.redis.key(`lock:contact:${contactId}`);
         const token = crypto.randomUUID();
         const acquired = await this.acquire(key, token);
+        const renewal = acquired ? this.keepAlive(key, token) : undefined;
         try {
             return await task();
         } finally {
+            if (renewal) clearInterval(renewal);
             if (acquired) await this.release(key, token);
         }
+    }
+
+    private keepAlive(key: string, token: string): NodeJS.Timeout {
+        const timer = setInterval(() => {
+            this.redis.client
+                .eval(EXTEND_SCRIPT, { keys: [key], arguments: [token, String(this.ttlMs)] })
+                .then((renewed) => {
+                    // Someone else holds it now (it expired while Redis was unreachable).
+                    if (renewed === 0) clearInterval(timer);
+                })
+                .catch((error: unknown) => {
+                    logWarn('contact_lock_renew_failed', { error: errorMessage(error) });
+                });
+        }, Math.max(1, Math.floor(this.ttlMs / 3)));
+        timer.unref();
+        return timer;
     }
 
     private async acquire(key: string, token: string): Promise<boolean> {

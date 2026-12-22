@@ -6,7 +6,7 @@ import {
 } from '../src/middlewares/rateLimiter.ts';
 import type { RedisConnection } from '../src/utils/redisConnection.ts';
 import { connectRedis } from '../src/utils/redisConnection.ts';
-import { testRedisUrl, unreachableRedisUrl } from './helpers.ts';
+import { deleteKeys, testKeyPrefix, testRedisUrl, unreachableRedisUrl } from './helpers.ts';
 
 describe('InMemoryRateLimiter', () => {
     it('allows messages within the limit', async () => {
@@ -106,18 +106,19 @@ describe('RedisRateLimiter', () => {
     });
 });
 
-// Database 2, so the session store tests cannot interfere.
+// Its own database (12) and key prefix: only this suite's keys are ever written or deleted.
 const url = testRedisUrl(2);
 
 describe.skipIf(!url)('RedisRateLimiter (integration)', () => {
     let redis: RedisConnection;
 
     beforeAll(async () => {
-        redis = connectRedis(url ?? '');
+        redis = connectRedis(url ?? '', { keyPrefix: testKeyPrefix('ratelimit') });
         await redis.ready;
     });
 
     afterAll(async () => {
+        await deleteKeys(redis.client, testKeyPrefix('ratelimit'));
         await redis.close();
     });
 
@@ -131,7 +132,7 @@ describe.skipIf(!url)('RedisRateLimiter (integration)', () => {
         expect(await second.consume(contact)).toBe('allowed');
         expect(await first.consume(contact)).toBe('limited');
         expect(await second.consume(contact)).toBe('still_limited');
-        const ttl = await redis.client.pTTL(`ratelimit:${contact}`);
+        const ttl = await redis.client.pTTL(redis.key(`ratelimit:${contact}`));
         expect(ttl).toBeGreaterThan(55_000);
         expect(ttl).toBeLessThanOrEqual(60_000);
     });
@@ -144,7 +145,7 @@ describe.skipIf(!url)('RedisRateLimiter (integration)', () => {
         expect(await limiter.consume(contact)).toBe('limited');
         expect(await limiter.consume(contact)).toBe('still_limited');
         expect(await limiter.consume(contact)).toBe('still_limited');
-        expect(await redis.client.zCard(`ratelimit:${contact}`)).toBe(2);
+        expect(await redis.client.zCard(redis.key(`ratelimit:${contact}`))).toBe(2);
     });
 
     it('forgets hits older than the window', async () => {

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { RedisConnection } from '../src/utils/redisConnection.ts';
 import { createContactLock, noContactLock, RedisContactLock } from '../src/utils/contactLock.ts';
 import { connectRedis } from '../src/utils/redisConnection.ts';
-import { testRedisUrl } from './helpers.ts';
+import { deleteKeys, testKeyPrefix, testRedisUrl } from './helpers.ts';
 
 describe('createContactLock', () => {
     it('does not lock without Redis', async () => {
@@ -28,18 +28,19 @@ describe('RedisContactLock', () => {
     });
 });
 
-// Database 4, so other suites cannot interfere.
+// Its own database (14) and key prefix, so other suites cannot interfere.
 const url = testRedisUrl(4);
 
 describe.skipIf(!url)('RedisContactLock (integration)', () => {
     let redis: RedisConnection;
 
     beforeAll(async () => {
-        redis = connectRedis(url ?? '', { keyPrefix: `test:${String(process.pid)}:` });
+        redis = connectRedis(url ?? '', { keyPrefix: testKeyPrefix('lock') });
         await redis.ready;
     });
 
     afterAll(async () => {
+        await deleteKeys(redis.client, testKeyPrefix('lock'));
         await redis.close();
     });
 
@@ -72,6 +73,35 @@ describe.skipIf(!url)('RedisContactLock (integration)', () => {
 
         expect(await redis.client.get(key)).toBe('someone-else');
         await redis.client.del(key);
+    });
+
+    it('sets an expiry on the lock, so a crashed instance cannot hold it forever', async () => {
+        const contact = `c-ttl-${String(Date.now())}`;
+        const key = redis.key(`lock:contact:${contact}`);
+        const lock = new RedisContactLock(redis, { ttlMs: 5000 });
+        let ttl = -2;
+
+        await lock.run(contact, async () => {
+            ttl = await redis.client.pTTL(key);
+        });
+
+        expect(ttl).toBeGreaterThan(0);
+        expect(ttl).toBeLessThanOrEqual(5000);
+    });
+
+    it('renews the lock while a task outlasts the TTL', async () => {
+        const contact = `c-renew-${String(Date.now())}`;
+        const key = redis.key(`lock:contact:${contact}`);
+        const lock = new RedisContactLock(redis, { ttlMs: 60 });
+        let holder: string | null = null;
+
+        await lock.run(contact, async () => {
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            holder = await redis.client.get(key);
+        });
+
+        expect(holder).not.toBeNull();
+        expect(await redis.client.exists(key)).toBe(0);
     });
 
     it('processes anyway after waiting too long', async () => {

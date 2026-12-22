@@ -3,17 +3,18 @@ import type { SessionStore } from '../src/domain/types.ts';
 import { connectRedis } from '../src/utils/redisConnection.ts';
 import { RedisSessionStore } from '../src/utils/redisSessionStore.ts';
 import { createSessionStore, InMemorySessionStore } from '../src/utils/sessionStore.ts';
-import { testRedisUrl } from './helpers.ts';
+import { deleteKeys, testKeyPrefix, testRedisUrl } from './helpers.ts';
 
 const HOUR = 60 * 60_000;
 
-// Database 3 with unique contact ids, so nothing needs flushing and runs cannot collide.
+// Database 13 with unique contact ids, so nothing needs flushing and runs cannot collide.
 const redisUrl = testRedisUrl(3);
 const redis = redisUrl
-    ? connectRedis(redisUrl, { keyPrefix: `test:${String(process.pid)}:` })
+    ? connectRedis(redisUrl, { keyPrefix: testKeyPrefix('store') })
     : undefined;
 
 afterAll(async () => {
+    if (redis) await deleteKeys(redis.client, testKeyPrefix('store'));
     await redis?.close();
 });
 
@@ -136,7 +137,7 @@ describe.skipIf(!redis)('RedisSessionStore', () => {
         const store = new RedisSessionStore({ connection: redis, ttlMs: 60_000 });
         const id = contact();
         await store.set(id, { step: 'main_menu' });
-        expect(await redis.client.exists(`test:${String(process.pid)}:session:${id}`)).toBe(1);
+        expect(await redis.client.exists(`${testKeyPrefix('store')}session:${id}`)).toBe(1);
         expect(await redis.client.exists(`session:${id}`)).toBe(0);
     });
 });
