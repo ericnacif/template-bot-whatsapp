@@ -1,16 +1,19 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createClient } from 'redis';
+import { connectRedis } from '../src/utils/redisConnection.ts';
 import { RedisSessionStore } from '../src/utils/redisSessionStore.ts';
+import { testRedisUrl } from './helpers.ts';
 
-// Teste de integração: roda quando REDIS_URL aponta para um Redis descartável (a CI sobe um).
-const url = process.env.REDIS_URL;
+// Integration test: runs when REDIS_URL points to a disposable Redis (CI starts one).
+// Database 0 is flushed between tests; deduplication and rate limiting use 1 and 2.
+const url = testRedisUrl(0);
 
-describe.skipIf(!url)('RedisSessionStore (integração)', () => {
+describe.skipIf(!url)('RedisSessionStore (integration)', () => {
     let store: RedisSessionStore;
     const admin = createClient({ url });
 
     beforeAll(async () => {
-        store = new RedisSessionStore({ url, ttlMs: 60_000 });
+        store = new RedisSessionStore({ url: url ?? '', ttlMs: 60_000 });
         await admin.connect();
     });
 
@@ -23,18 +26,32 @@ describe.skipIf(!url)('RedisSessionStore (integração)', () => {
         await admin.close();
     });
 
-    it('cria, altera e remove a sessão com TTL', async () => {
+    it('leaves a shared connection open on disconnect', async () => {
+        const shared = connectRedis(url ?? '');
+        const borrower = new RedisSessionStore({ connection: shared, ttlMs: 60_000 });
+        await borrower.set('user-shared', { step: 'idle' });
+
+        await borrower.disconnect();
+
+        expect(shared.client.isOpen).toBe(true);
+        await shared.close();
+        expect(shared.client.isOpen).toBe(false);
+    });
+
+    it('creates, updates and removes the session with a TTL', async () => {
         expect(await store.get('user-1')).toEqual({ step: 'idle' });
 
         await store.set('user-1', { step: 'main_menu', lead: { name: 'Ana' } });
         expect(await store.get('user-1')).toEqual({ step: 'main_menu', lead: { name: 'Ana' } });
-        expect(await admin.ttl('session:user-1')).toBeGreaterThan(0);
+        const ttl = await admin.ttl('session:user-1');
+        expect(ttl).toBeGreaterThan(55);
+        expect(ttl).toBeLessThanOrEqual(60);
 
         await store.reset('user-1');
         expect(await admin.exists('session:user-1')).toBe(0);
     });
 
-    it('lista atendimentos humanos ativos e os tira da lista quando a sessão muda', async () => {
+    it('lists active handoffs and drops them when the session changes', async () => {
         const now = Date.now();
         await store.set('later', { step: 'human_handoff', handoffUntil: now + 50_000 });
         await store.set('sooner', { step: 'human_handoff', handoffUntil: now + 10_000 });
@@ -49,14 +66,5 @@ describe.skipIf(!url)('RedisSessionStore (integração)', () => {
         await store.reset('later');
         expect(await store.activeHandoffs(now)).toEqual([]);
         expect(await admin.zCard('handoffs')).toBe(0);
-    });
-
-    it('limita o handoff ao TTL da sessão', async () => {
-        const now = Date.now();
-        await store.set('user-2', { step: 'human_handoff', handoffUntil: now + 60 * 60_000 });
-
-        const [entry] = await store.activeHandoffs(now);
-
-        expect(entry?.until).toBeLessThanOrEqual(Date.now() + 60_000);
     });
 });

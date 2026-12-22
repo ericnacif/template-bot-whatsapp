@@ -1,18 +1,26 @@
 /**
- * Logger estruturado com níveis: cada linha sai como JSON, pronta para coleta.
+ * Structured, levelled logger: each line is JSON, ready for collection.
  */
 import crypto from 'node:crypto';
-import { config } from '../config.ts';
-import type { LogLevel } from '../config.ts';
+import type { Config, LogLevel } from '../config.ts';
 import type { IncomingMessage } from '../domain/types.ts';
 
 export type LogMeta = Record<string, unknown>;
+export type LoggerSettings = Config['logging'];
 
 const LEVELS: Record<LogLevel, number> = { error: 0, warn: 1, info: 2, debug: 3 };
-const runtimeHashSecret = config.logging.hashSecret || crypto.randomBytes(32).toString('hex');
+
+let settings: LoggerSettings = { level: 'info', includeMessageBody: false, hashSecret: '' };
+let runtimeHashSecret = crypto.randomBytes(32).toString('hex');
+
+/** Applies the logging settings. Called once by the composition root, before anything logs. */
+export function configureLogger(next: LoggerSettings): void {
+    settings = next;
+    if (next.hashSecret) runtimeHashSecret = next.hashSecret;
+}
 
 function shouldLog(level: LogLevel): boolean {
-    return LEVELS[level] <= LEVELS[config.logging.level];
+    return LEVELS[level] <= LEVELS[settings.level];
 }
 
 function emit(level: LogLevel, message: string, meta: LogMeta = {}): void {
@@ -28,7 +36,7 @@ export const logWarn = (message: string, meta?: LogMeta): void => emit('warn', m
 export const logError = (message: string, meta?: LogMeta): void => emit('error', message, meta);
 export const logDebug = (message: string, meta?: LogMeta): void => emit('debug', message, meta);
 
-/** Registra uma mensagem recebida sem expor o número e, por padrão, sem o conteúdo. */
+/** Logs an incoming message without the phone number and, by default, without its content. */
 export function logMessage(message: Pick<IncomingMessage, 'from' | 'body'>): void {
     const { body } = message;
     const meta: LogMeta = {
@@ -36,14 +44,14 @@ export function logMessage(message: Pick<IncomingMessage, 'from' | 'body'>): voi
         bodyLength: Buffer.byteLength(body, 'utf8'),
     };
 
-    if (config.logging.includeMessageBody) {
+    if (settings.includeMessageBody) {
         meta.body = body;
     }
 
     logInfo('message_received', meta);
 }
 
-/** HMAC curto e estável do identificador, para correlacionar logs sem guardar o telefone. */
+/** Short, stable HMAC of the identifier, to correlate logs without storing the phone number. */
 export function anonymizeUserId(userId: string, secret = runtimeHashSecret): string {
     return crypto.createHmac('sha256', secret).update(userId).digest('hex').slice(0, 16);
 }

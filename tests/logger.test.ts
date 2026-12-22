@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { anonymizeUserId, logMessage } from '../src/middlewares/logger.ts';
+import {
+    anonymizeUserId,
+    configureLogger,
+    logInfo,
+    logMessage,
+} from '../src/middlewares/logger.ts';
 
 describe('logger', () => {
-    it('gera um identificador estável sem expor o número', () => {
+    it('produces a stable identifier without exposing the number', () => {
         const phone = '5511999999999@c.us';
         const first = anonymizeUserId(phone, 'test-secret');
         const second = anonymizeUserId(phone, 'test-secret');
@@ -12,7 +17,7 @@ describe('logger', () => {
         expect(first).toHaveLength(16);
     });
 
-    it('não inclui telefone nem conteúdo da mensagem por padrão', () => {
+    it('leaves out the phone number and message content by default', () => {
         const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
         const phone = '5511999999999@c.us';
         const body = 'meu dado privado';
@@ -27,5 +32,24 @@ describe('logger', () => {
         expect(line).not.toContain(phone);
         expect(line).not.toContain(body);
         spy.mockRestore();
+    });
+
+    it('follows the settings applied by the composition root', () => {
+        const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+        const defaults = { level: 'info', includeMessageBody: false, hashSecret: '' } as const;
+        try {
+            configureLogger({ ...defaults, level: 'warn' });
+            logInfo('hidden');
+            expect(spy).not.toHaveBeenCalled();
+
+            configureLogger({ level: 'info', includeMessageBody: true, hashSecret: 'fixed' });
+            logMessage({ from: '5511999999999@c.us', body: 'oi' });
+            const entry = JSON.parse(String(spy.mock.calls[0]?.[0])) as Record<string, unknown>;
+            expect(entry.body).toBe('oi');
+            expect(entry.userHash).toBe(anonymizeUserId('5511999999999@c.us', 'fixed'));
+        } finally {
+            configureLogger(defaults);
+            spy.mockRestore();
+        }
     });
 });

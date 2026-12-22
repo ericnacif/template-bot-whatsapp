@@ -5,7 +5,7 @@
 
 ## Context
 
-Leads were written to an NDJSON file or kept in memory. That is enough for a demo, but a business needs leads to survive container rebuilds, to be queried by date and flow, and to be read by other tools, such as the read API planned in item 11.
+Leads were written to an NDJSON file or kept in memory. That is enough for a demo, but a business needs leads to survive container rebuilds, to be queried by date and flow, and to be read by other tools, such as the read API planned for v2.5.0 in the roadmap.
 
 Each flow collects different fields: the guesthouse asks for check-in, check-out and guests, the default flow asks for nothing. A rigid column per field would need a schema change for every new flow.
 

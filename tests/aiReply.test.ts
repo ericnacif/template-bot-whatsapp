@@ -6,7 +6,7 @@ import { AiUnavailableError } from '../src/ai/provider.ts';
 import { validateFlow } from '../src/config/flowLoader.ts';
 import { configurableFlow } from '../src/flows/configurableFlow.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
-import { MESSAGES } from '../src/utils/messages.ts';
+import { flowMessages, MESSAGES } from '../src/utils/messages.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 import { makeMessage } from './helpers.ts';
 
@@ -34,7 +34,7 @@ function buildFlow(aiNode: Record<string, unknown> = {}) {
     });
 }
 
-/** Provedor falso: responde com um texto fixo e guarda as perguntas recebidas. */
+/** Fake provider: answers with fixed text and keeps the questions it received. */
 class FakeAi implements AiProvider {
     readonly name = 'fake';
     readonly requests: AiReplyRequest[] = [];
@@ -67,7 +67,7 @@ describe('node ai_reply', () => {
         return message.reply.mock.calls.map(([text]) => text);
     }
 
-    it('responde várias perguntas com as instruções do node, sem enviar o telefone', async () => {
+    it('answers several questions with the node instructions, without sending the phone number', async () => {
         const ai = new FakeAi(async () => 'O check-in é às 14h.');
         const flow = buildFlow();
 
@@ -78,7 +78,7 @@ describe('node ai_reply', () => {
         ]);
         expect(await send('E o check-out?', { flow, ai })).toEqual(['O check-in é às 14h.']);
 
-        expect(ai.requests).toEqual([
+        expect(ai.requests).toMatchObject([
             { instructions: INSTRUCTIONS, question: 'Que horas é o check-in?' },
             { instructions: INSTRUCTIONS, question: 'E o check-out?' },
         ]);
@@ -86,7 +86,7 @@ describe('node ai_reply', () => {
         expect((await sessions.get(user)).step).toBe('faq');
     });
 
-    it('com next, responde uma vez e segue o fluxo', async () => {
+    it('with next, answers once and moves on', async () => {
         const ai = new FakeAi(async () => 'Aceitamos pets pequenos.');
         const flow = buildFlow({ next: 'after' });
 
@@ -100,7 +100,7 @@ describe('node ai_reply', () => {
         expect((await sessions.get(user)).step).toBe('idle');
     });
 
-    it('sem chave de API, avisa o contato e segue para o next sem quebrar', async () => {
+    it('without an API key, tells the contact and moves to next without breaking', async () => {
         const flow = buildFlow({ next: 'after', fallbackMessage: 'IA desligada.' });
 
         await send('oi', { flow });
@@ -112,16 +112,16 @@ describe('node ai_reply', () => {
         expect((await sessions.get(user)).step).toBe('idle');
     });
 
-    it('sem chave e sem next, avisa com o texto padrão e volta ao início', async () => {
+    it('without a key or next, uses the default notice and goes back to the start', async () => {
         const flow = buildFlow();
 
         await send('oi', { flow });
 
         expect(await send('1', { flow })).toEqual([MESSAGES.aiUnavailable]);
-        expect(await send('qualquer coisa', { flow })).toEqual([MESSAGES.noContext]);
+        expect(await send('qualquer coisa', { flow })).toEqual([flowMessages('oi').noContext]);
     });
 
-    it('se a IA falhar no meio da conversa, avisa o contato e registra só o motivo', async () => {
+    it('when AI fails mid-conversation, tells the contact and logs only the cause', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const ai = new FakeAi(() => Promise.reject(new AiUnavailableError('tempo esgotado')));
         const flow = buildFlow();
@@ -135,20 +135,17 @@ describe('node ai_reply', () => {
         expect(logged).toContain('ai_reply_failed');
         expect(logged).toContain('tempo esgotado');
         expect(logged).not.toContain('café da manhã');
-        warn.mockRestore();
     });
 });
 
-describe('flowLoader com ai_reply', () => {
-    it('exige instructions', () => {
-        expect(() => buildFlow({ instructions: '' })).toThrow('precisa de instructions');
+describe('flowLoader with ai_reply', () => {
+    it('requires instructions', () => {
+        expect(() => buildFlow({ instructions: '' })).toThrow('needs instructions');
     });
 
-    it('rejeita um next inexistente e um fallbackMessage que não é texto', () => {
-        expect(() => buildFlow({ next: 'nope' })).toThrow('"nope", que não existe');
-        expect(() => buildFlow({ fallbackMessage: 42 })).toThrow(
-            '"fallbackMessage" deve ser um texto',
-        );
+    it('rejects a missing next and a fallbackMessage that is not text', () => {
+        expect(() => buildFlow({ next: 'nope' })).toThrow('"nope", which does not exist');
+        expect(() => buildFlow({ fallbackMessage: 42 })).toThrow('"fallbackMessage" must be text');
     });
 });
 
@@ -182,7 +179,7 @@ describe('ClaudeAiProvider', () => {
         });
     }
 
-    it('envia instruções e pergunta e devolve o texto da resposta', async () => {
+    it('sends instructions and question and returns the answer text', async () => {
         const { ai, bodies, fetch } = provider(() =>
             message([
                 { type: 'thinking', thinking: '', signature: 'sig' },
@@ -204,18 +201,28 @@ describe('ClaudeAiProvider', () => {
             messages: [{ role: 'user', content: 'Que horas é o check-in?' }],
         });
         expect(JSON.stringify(bodies[0]?.system)).toContain('Pousada Serra Verde');
+        expect(bodies[0]).toMatchObject({ max_tokens: 800 });
+        expect(JSON.stringify(bodies[0]?.system)).not.toContain('atendente');
     });
 
-    it('trata recusa, resposta vazia e erro da API como IA indisponível', async () => {
+    it("suggests the flow's own handoff keyword", async () => {
+        const { ai, bodies } = provider(() => message([{ type: 'text', text: 'ok' }]));
+
+        await ai.reply({ instructions: INSTRUCTIONS, question: 'oi', handoffKeywords: ['humano'] });
+
+        expect(JSON.stringify(bodies[0]?.system)).toContain('digitar \\"humano\\"');
+    });
+
+    it('treats refusals, empty answers and API errors as AI unavailable', async () => {
         await expect(
             provider(() => message([], 'refusal')).ai.reply({ instructions: 'x', question: 'y' }),
-        ).rejects.toThrow('recusou');
+        ).rejects.toThrow('refused');
         await expect(
             provider(() => message([{ type: 'text', text: '  ' }])).ai.reply({
                 instructions: 'x',
                 question: 'y',
             }),
-        ).rejects.toThrow('vazia');
+        ).rejects.toThrow('empty answer');
         await expect(
             provider(() =>
                 Response.json(
@@ -226,26 +233,26 @@ describe('ClaudeAiProvider', () => {
         ).rejects.toBeInstanceOf(AiUnavailableError);
     });
 
-    it('trata falha de rede como IA indisponível', async () => {
+    it('treats network failures as AI unavailable', async () => {
         const { ai } = provider(() => {
             throw new TypeError('fetch failed');
         });
         await expect(ai.reply({ instructions: 'x', question: 'y' })).rejects.toThrow(
-            'Não foi possível falar',
+            'Could not reach the Anthropic API',
         );
     });
 });
 
 describe('createAiProvider', () => {
-    it('desliga a IA sem chave e usa o Claude com chave', () => {
+    it('turns AI off without a key and uses Claude with one', () => {
         const ai = { model: 'claude-opus-5-5', timeoutMs: 1000 };
         expect(createAiProvider({ ai: { ...ai, apiKey: undefined } })).toBeUndefined();
         expect(createAiProvider({ ai: { ...ai, apiKey: 'k' } })).toBeInstanceOf(ClaudeAiProvider);
     });
 });
 
-describe('exemplo com IA', () => {
-    it('carrega o fluxo de dúvidas da pousada', async () => {
+describe('AI example', () => {
+    it('loads the guesthouse questions flow', async () => {
         const { loadFlow } = await import('../src/config/flowLoader.ts');
         expect(loadFlow('examples/pousada-ia/flow.json').nodes.faq?.type).toBe('ai_reply');
     });

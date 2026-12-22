@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBot } from '../src/bot.ts';
 import { loadFlow } from '../src/config/flowLoader.ts';
 import { closeHttpServer, startHttpServer } from '../src/http/server.ts';
-import { RateLimiter } from '../src/middlewares/rateLimiter.ts';
+import { InMemoryRateLimiter } from '../src/middlewares/rateLimiter.ts';
 import { BotMetrics } from '../src/observability/metrics.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
@@ -25,12 +25,12 @@ function setup() {
         sessions,
         metrics,
         leads: new MemoryLeadStore(),
-        rateLimiter: new RateLimiter({ windowMs: 60_000, maxMessages: 6 }),
+        rateLimiter: new InMemoryRateLimiter({ windowMs: 60_000, maxMessages: 6 }),
     });
     return { bot, provider, metrics };
 }
 
-/** Lê o valor de uma série no texto de exposição do Prometheus. */
+/** Reads a series value from the Prometheus exposition text. */
 function sample(exposition: string, series: string): number | undefined {
     const line = exposition.split('\n').find((item) => item.startsWith(`${series} `));
     return line === undefined ? undefined : Number(line.slice(series.length + 1));
@@ -40,8 +40,8 @@ async function say(provider: FakeProvider, from: string, ...bodies: string[]): P
     for (const body of bodies) await provider.deliver(makeMessage(body, from));
 }
 
-describe('métricas Prometheus', () => {
-    it('conta mensagens, leads, rate limit e atendimentos humanos de uma conversa', async () => {
+describe('Prometheus metrics', () => {
+    it('counts messages, leads, rate limiting and handoffs from a conversation', async () => {
         const { provider, metrics } = setup();
         const guest = '5511900000101@c.us';
         const other = '5511900000102@c.us';
@@ -59,8 +59,8 @@ describe('métricas Prometheus', () => {
         expect(sample(text, 'whatsapp_bot_message_processing_seconds_count')).toBe(8);
     });
 
-    it('conta falhas de processamento', async () => {
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    it('counts processing failures', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const metrics = new BotMetrics({
             countActiveHandoffs: async () => 0,
             processMetrics: false,
@@ -79,10 +79,9 @@ describe('métricas Prometheus', () => {
         expect(sample(await metrics.registry.metrics(), 'whatsapp_bot_messages_failed_total')).toBe(
             1,
         );
-        errorSpy.mockRestore();
     });
 
-    it('mantém a coleta de pé quando a contagem de handoffs falha', async () => {
+    it('keeps scraping when counting handoffs fails', async () => {
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const metrics = new BotMetrics({
             countActiveHandoffs: () => Promise.reject(new Error('redis fora do ar')),
@@ -93,10 +92,9 @@ describe('métricas Prometheus', () => {
 
         expect(sample(text, 'whatsapp_bot_handoffs_active')).toBe(0);
         expect(String(errorSpy.mock.calls[0]?.[0])).toContain('metrics_handoffs_failed');
-        errorSpy.mockRestore();
     });
 
-    it('serve /metrics no formato de texto do Prometheus, com métricas do processo', async () => {
+    it('serves /metrics in Prometheus text format, with process metrics', async () => {
         const provider = new FakeProvider();
         const bot = createBot(provider, {
             flow,
@@ -121,5 +119,38 @@ describe('métricas Prometheus', () => {
         } finally {
             await closeHttpServer(server);
         }
+    });
+
+    it('requires METRICS_TOKEN as a bearer token when it is set', async () => {
+        const token = 'm'.repeat(32);
+        const metrics = new BotMetrics({
+            countActiveHandoffs: async () => 0,
+            processMetrics: false,
+            token,
+        });
+        const server = startHttpServer({ port: 0, routes: [metrics.route] });
+        await once(server, 'listening');
+        const { port } = server.address() as AddressInfo;
+        const scrape = (headers: Record<string, string> = {}) =>
+            fetch(`http://127.0.0.1:${String(port)}/metrics`, { headers });
+
+        try {
+            const anonymous = await scrape();
+            expect(anonymous.status).toBe(401);
+            expect(anonymous.headers.get('www-authenticate')).toBe('Bearer');
+            expect((await scrape({ authorization: 'Bearer wrong' })).status).toBe(401);
+
+            const authorized = await scrape({ authorization: `Bearer ${token}` });
+            expect(authorized.status).toBe(200);
+            expect(await authorized.text()).toContain('whatsapp_bot_messages_received_total');
+        } finally {
+            await closeHttpServer(server);
+        }
+    });
+
+    it('rejects a METRICS_TOKEN shorter than 24 characters', () => {
+        expect(
+            () => new BotMetrics({ countActiveHandoffs: async () => 0, token: 'short' }),
+        ).toThrow('METRICS_TOKEN must be at least 24 characters long.');
     });
 });

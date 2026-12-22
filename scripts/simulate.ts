@@ -1,35 +1,46 @@
 /**
- * Simulador de conversa no terminal.
+ * Terminal conversation simulator.
  *
- * Testa os fluxos do bot sem WhatsApp, sem QR Code e sem número. Usa o mesmo
- * router de produção, trocando apenas a mensagem real por uma que imprime a resposta.
+ * Tries the bot's flows with no WhatsApp, QR code or phone number. It uses the production
+ * router and only swaps the real message for one that prints the reply. The prompts are in
+ * Portuguese, like the conversations.
  *
- * Uso: npm run simulate  |  npm run simulate:pousada
+ * Usage: npm run simulate  |  npm run simulate:pousada
  */
 import readline from 'node:readline';
+import dotenv from 'dotenv';
+import { createAiProvider } from '../src/ai/index.ts';
+import { loadConfig } from '../src/config.ts';
+import { loadFlow } from '../src/config/flowLoader.ts';
 import type { IncomingMessage } from '../src/domain/types.ts';
+import { createRouter } from '../src/flows/router.ts';
+import { configureLogger } from '../src/middlewares/logger.ts';
+import { errorMessage } from '../src/utils/errors.ts';
+import { MemoryLeadStore } from '../src/utils/leadStore.ts';
+import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 
-// O nível de log é lido no import da configuração; ajusta antes de carregar o bot.
-process.env.LOG_LEVEL ||= 'error';
-
-const { createAiProvider } = await import('../src/ai/index.ts');
-const { config } = await import('../src/config.ts');
-const { loadFlow } = await import('../src/config/flowLoader.ts');
-const { createRouter } = await import('../src/flows/router.ts');
-const { errorMessage } = await import('../src/utils/errors.ts');
-const { createLeadStore } = await import('../src/utils/leadStore.ts');
-const { InMemorySessionStore } = await import('../src/utils/sessionStore.ts');
+dotenv.config({ quiet: true });
+// Logs would interleave with the conversation, so only errors show unless LOG_LEVEL says otherwise.
+const config = loadConfig({ ...process.env, LOG_LEVEL: process.env.LOG_LEVEL || 'error' });
+configureLogger(config.logging);
 
 const flowArgument = process.argv.find((argument) => argument.startsWith('--flow='));
 const flowFile = flowArgument ? flowArgument.slice('--flow='.length) : config.bot.flowFile;
 const handleMessage = createRouter({
     flow: loadFlow(flowFile),
-    sessions: new InMemorySessionStore(),
-    leads: createLeadStore(config),
+    sessions: new InMemorySessionStore({ ttlMs: config.session.ttlMs }),
+    // Test conversations must never reach the real leads (a file or Postgres from .env).
+    leads: new MemoryLeadStore(),
+    onLeadSaved: (lead) => {
+        const fields = Object.keys(lead).filter(
+            (key) => !['id', 'flowId', 'contactId', 'createdAt'].includes(key),
+        );
+        console.log(`   (lead guardado só na memória do simulador: ${fields.join(', ')})`);
+    },
     ai: createAiProvider(config),
 });
 
-// Número fake fixo para a sessão persistir durante a conversa.
+// A fixed fake number, so the session lasts for the whole conversation.
 const FAKE_USER = '5511999999999@c.us';
 
 const rl = readline.createInterface({
@@ -54,7 +65,7 @@ console.log(`   Fluxo: ${flowFile}`);
 console.log('   Comandos do simulador: /sair para encerrar.\n');
 rl.prompt();
 
-// Processa uma mensagem de cada vez, na ordem em que chegaram.
+// Processes one message at a time, in arrival order.
 const queue: string[] = [];
 let processing = false;
 let closing = false;

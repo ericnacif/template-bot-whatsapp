@@ -4,20 +4,25 @@ import type { IncomingMessage, Lead, LeadStore, Session, SessionStore } from '..
 import { logWarn } from '../middlewares/logger.ts';
 import { errorMessage } from '../utils/errors.ts';
 import { validateInput } from '../utils/inputValidators.ts';
-import { MESSAGES } from '../utils/messages.ts';
+import { flowMessages, MESSAGES } from '../utils/messages.ts';
 import { renderTemplate } from '../utils/template.ts';
 import type { AiReplyNode, Flow } from './types.ts';
 
-const DEFAULT_HANDOFF_MINUTES = 60;
+export const DEFAULT_HANDOFF_MINUTES = 60;
+/**
+ * Most nodes one message may pass through (`message` → `next` → …). A flow that loops through
+ * nodes that never wait for the contact would otherwise send messages until the stack overflows.
+ */
+const MAX_CHAINED_NODES = 10;
 
 export interface FlowDependencies {
     flow: Flow;
     sessions: SessionStore;
     leads: LeadStore;
     now?: () => number;
-    /** Chamado depois que um lead é salvo (ex.: para métricas). */
+    /** Called after a lead is saved (e.g. for metrics). */
     onLeadSaved?: (lead: Lead) => void;
-    /** Provedor dos nodes `ai_reply`. Sem ele, esses nodes avisam o contato e o fluxo segue. */
+    /** Provider for `ai_reply` nodes. Without it, those nodes tell the contact and the flow moves on. */
     ai?: AiProvider | undefined;
 }
 
@@ -30,6 +35,8 @@ interface FlowContext {
     now: () => number;
     onLeadSaved?: ((lead: Lead) => void) | undefined;
     ai?: AiProvider | undefined;
+    /** Nodes entered so far while handling this message. */
+    depth: number;
 }
 
 function normalized(value: string): string {
@@ -37,10 +44,10 @@ function normalized(value: string): string {
 }
 
 function assertNever(value: never): never {
-    throw new Error(`Tipo de node não tratado: ${JSON.stringify(value)}`);
+    throw new Error(`Unhandled node type: ${JSON.stringify(value)}`);
 }
 
-/** A IA não pode responder: avisa o contato e segue para `next`, ou encerra o passo. */
+/** The AI cannot answer: tell the contact and move to `next`, or end the step. */
 async function skipAi(node: AiReplyNode, context: FlowContext): Promise<unknown> {
     const { message, session, sessions, flow } = context;
     await message.reply(
@@ -55,7 +62,7 @@ async function skipAi(node: AiReplyNode, context: FlowContext): Promise<unknown>
     return undefined;
 }
 
-/** Responde a pergunta com a IA e segue para `next`, se houver. */
+/** Answers the question with AI and moves to `next`, if any. */
 async function answerWithAi(
     node: AiReplyNode,
     question: string,
@@ -66,7 +73,12 @@ async function answerWithAi(
 
     let answer: string;
     try {
-        answer = await ai.reply({ instructions: node.instructions, question });
+        answer = await ai.reply({
+            instructions: node.instructions,
+            question,
+            // Only suggested when typing it really leads to a person.
+            handoffKeywords: context.flow.handoff?.node ? context.flow.handoff.keywords : [],
+        });
     } catch (error) {
         logWarn('ai_reply_failed', { provider: ai.name, error: errorMessage(error) });
         return skipAi(node, context);
@@ -78,11 +90,17 @@ async function answerWithAi(
     return undefined;
 }
 
-/** Entra no node: envia a mensagem dele e atualiza a sessão conforme o tipo. */
+/** Enters a node: sends its message and updates the session according to its type. */
 export async function enterNode(nodeId: string, context: FlowContext): Promise<unknown> {
     const { flow, message, session, sessions, leads, now, onLeadSaved, ai } = context;
     const node = flow.nodes[nodeId];
-    if (!node) throw new Error(`O node "${nodeId}" não existe no fluxo "${flow.id}".`);
+    if (!node) throw new Error(`Node "${nodeId}" does not exist in flow "${flow.id}".`);
+    context.depth += 1;
+    if (context.depth > MAX_CHAINED_NODES) {
+        throw new Error(
+            `Flow "${flow.id}" passed through ${String(MAX_CHAINED_NODES)} nodes without waiting for the contact; check for a loop at "${nodeId}".`,
+        );
+    }
     const templateContext = { lead: session.lead ?? {}, flow };
 
     switch (node.type) {
@@ -104,19 +122,33 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
             };
             await leads.save(savedLead);
             onLeadSaved?.(savedLead);
-            session.step = node.next ?? 'idle';
+            session.step = 'idle';
             session.lead = {};
             await sessions.set(message.from, session);
-            return message.reply(renderTemplate(node.message, { ...templateContext, savedLead }));
+            await message.reply(renderTemplate(node.message, { ...templateContext, savedLead }));
+            return node.next ? enterNode(node.next, context) : undefined;
         }
         case 'message':
-            session.step = node.next ?? 'idle';
-            break;
+            session.step = 'idle';
+            await sessions.set(message.from, session);
+            await message.reply(renderTemplate(node.message, templateContext));
+            return node.next ? enterNode(node.next, context) : undefined;
         case 'ai_reply':
             if (!ai) return skipAi(node, context);
             session.step = nodeId;
             break;
-        case 'menu':
+        case 'menu': {
+            session.step = nodeId;
+            await sessions.set(message.from, session);
+            const text = renderTemplate(node.message, templateContext);
+            const choices = Object.entries(node.options).map(([id, option]) =>
+                option.label === undefined ? undefined : { id, title: option.label },
+            );
+            if (message.replyMenu && choices.every((choice) => choice !== undefined)) {
+                return message.replyMenu(text, choices);
+            }
+            return message.reply(text);
+        }
         case 'input':
             session.step = nodeId;
             break;
@@ -129,8 +161,8 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
 }
 
 /**
- * Motor declarativo: interpreta a mensagem recebida de acordo com o node atual
- * da sessão e o fluxo JSON carregado.
+ * Declarative engine: interprets the incoming message according to the session's
+ * current node and the loaded JSON flow.
  */
 export async function configurableFlow(
     message: IncomingMessage,
@@ -148,8 +180,10 @@ export async function configurableFlow(
         now,
         onLeadSaved,
         ai,
+        depth: 0,
     };
-    const noContext = flow.messages?.noContext ?? MESSAGES.noContext;
+    const defaults = flowMessages(flow.triggerWords?.[0]);
+    const noContext = flow.messages?.noContext ?? defaults.noContext;
 
     if ((flow.triggerWords ?? []).map(normalized).includes(input)) {
         session.lead = {};
@@ -169,17 +203,22 @@ export async function configurableFlow(
         await sessions.set(message.from, session);
     }
 
+    // Images, audio and the like: say so and keep the conversation where it was.
+    if (message.unsupportedType !== undefined) {
+        return message.reply(flow.messages?.unsupported ?? defaults.unsupported);
+    }
+
     const node = flow.nodes[session.step];
 
     if (node?.type === 'menu') {
-        const option = node.options[body];
-        if (!option) return message.reply(node.invalidMessage ?? MESSAGES.invalidOption);
+        const option = Object.hasOwn(node.options, body) ? node.options[body] : undefined;
+        if (!option) return message.reply(node.invalidMessage ?? defaults.invalidOption);
         return enterNode(option.next, context);
     }
 
     if (node?.type === 'input') {
-        if (!validateInput(body, node.validator, { lead: session.lead ?? {} })) {
-            return message.reply(node.invalidMessage ?? MESSAGES.invalidOption);
+        if (!validateInput(body, node.validator, { lead: session.lead ?? {}, now: now() })) {
+            return message.reply(node.invalidMessage ?? MESSAGES.invalidInput);
         }
         session.lead = { ...session.lead, [node.field]: body };
         return enterNode(node.next, context);

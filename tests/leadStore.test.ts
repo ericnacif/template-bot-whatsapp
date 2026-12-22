@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,13 +21,13 @@ const newer = lead('b', { createdAt: '2026-12-21T10:00:00.000Z', flowId: 'other'
 const newest = lead('c', { createdAt: '2026-12-22T10:00:00.000Z' });
 
 describe('leadStore', () => {
-    it('armazena leads em memória', async () => {
+    it('stores leads in memory', async () => {
         const store = new MemoryLeadStore();
         await store.save(lead('lead-1'));
         expect(store.leads).toEqual([lead('lead-1')]);
     });
 
-    it('persiste um lead por linha em arquivo', async () => {
+    it('persists one lead per line in a file', async () => {
         const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bot-leads-'));
         const filePath = path.join(directory, 'leads.ndjson');
         const store = new FileLeadStore({ filePath });
@@ -41,12 +41,14 @@ describe('leadStore', () => {
                 lead('lead-1', { name: 'Eric' }),
                 lead('lead-2', { name: 'Ana' }),
             ]);
+            // Contact data: readable by the process owner only.
+            expect((await fs.stat(filePath)).mode & 0o777).toBe(0o600);
         } finally {
             await fs.rm(directory, { recursive: true, force: true });
         }
     });
 
-    it('lista em memória do mais recente ao mais antigo, com filtro e limite', async () => {
+    it('lists in memory from newest to oldest, with filter and limit', async () => {
         const store = new MemoryLeadStore();
         for (const item of [older, newest, newer]) await store.save(item);
 
@@ -55,7 +57,7 @@ describe('leadStore', () => {
         expect(await store.list({ limit: 10, flowId: 'flow' })).toEqual([newest, older]);
     });
 
-    it('lista do arquivo NDJSON e devolve vazio se ele ainda não existe', async () => {
+    it('lists from the NDJSON file and returns nothing when it does not exist yet', async () => {
         const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bot-leads-'));
         const store = new FileLeadStore({ filePath: path.join(directory, 'leads.ndjson') });
 
@@ -68,7 +70,28 @@ describe('leadStore', () => {
         }
     });
 
-    it('repassa erros de leitura que não sejam arquivo inexistente', async () => {
+    it('skips lines that are not leads and keeps only the newest past the limit', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bot-leads-'));
+        const filePath = path.join(directory, 'leads.ndjson');
+        const many = Array.from({ length: 30 }, (_, index) =>
+            lead(`l${String(index).padStart(2, '0')}`, {
+                createdAt: `2026-12-01T00:00:${String(index).padStart(2, '0')}.000Z`,
+            }),
+        );
+        const lines = [...many.map((item) => JSON.stringify(item)), '{"id":', '{"other":1}', ''];
+        await fs.writeFile(filePath, lines.join('\n'));
+
+        try {
+            const store = new FileLeadStore({ filePath });
+            expect(await store.list({ limit: 3 })).toEqual(many.slice(-3).reverse());
+            expect(String(vi.mocked(console.warn).mock.calls[0]?.[0])).toContain('"skipped":2');
+        } finally {
+            await fs.rm(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('rethrows read errors other than a missing file', async () => {
         const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bot-leads-'));
         const store = new FileLeadStore({ filePath: directory });
 
@@ -81,7 +104,7 @@ describe('leadStore', () => {
 });
 
 describe('createLeadStore', () => {
-    it('escolhe o driver pela configuração', () => {
+    it('picks the driver from the configuration', () => {
         const leads = { filePath: 'data/x.ndjson', databaseUrl: undefined };
         expect(createLeadStore({ leads: { ...leads, driver: 'memory' } })).toBeInstanceOf(
             MemoryLeadStore,
@@ -91,7 +114,7 @@ describe('createLeadStore', () => {
         expect(fileStore.filePath).toMatch(/data[/\\]x\.ndjson$/);
     });
 
-    it('exige DATABASE_URL para o driver postgres', async () => {
+    it('requires DATABASE_URL for the postgres driver', async () => {
         const leads = { driver: 'postgres', filePath: 'x' } as const;
         expect(() => createLeadStore({ leads: { ...leads, databaseUrl: undefined } })).toThrow(
             'DATABASE_URL',

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import pg from 'pg';
 import { createBot } from '../src/bot.ts';
-import { config } from '../src/config.ts';
+import { defaultConfig } from '../src/config.ts';
 import { loadFlow } from '../src/config/flowLoader.ts';
 import type { Lead, LeadStore } from '../src/domain/types.ts';
 import { createAdminRoutes } from '../src/http/adminApi.ts';
@@ -12,6 +12,7 @@ import { ADMIN_PAGE_CSP } from '../src/http/adminPage.ts';
 import { closeHttpServer, startHttpServer } from '../src/http/server.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
 import { PostgresLeadStore } from '../src/utils/postgresLeadStore.ts';
+import { createTestSchema, testDatabaseUrl } from './helpers.ts';
 import { InMemorySessionStore } from '../src/utils/sessionStore.ts';
 import { FakeProvider } from './fakeProvider.ts';
 
@@ -48,9 +49,9 @@ async function serve(leads: LeadStore = new MemoryLeadStore()) {
     return { get, sessions, leads };
 }
 
-describe('API de leitura do painel', () => {
-    it('responde 401 sem token ou com token errado, sem vazar dados', async () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+describe('Admin read API', () => {
+    it('answers 401 without a token or with a wrong one, leaking no data', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const { get } = await serve();
 
         for (const token of [null, 'errado', `${TOKEN}x`]) {
@@ -60,13 +61,17 @@ describe('API de leitura do painel', () => {
             expect(await response.json()).toEqual({ error: 'unauthorized' });
         }
         expect((await get('/api/handoffs', null)).status).toBe(401);
-        warn.mockRestore();
     });
 
-    it('lista leads com o token, com limite e filtro por fluxo', async () => {
+    it('lists leads with the token, with a limit and a flow filter', async () => {
         const leads = new MemoryLeadStore();
         await leads.save(lead);
-        await leads.save({ ...lead, id: 'other', flowId: 'default', createdAt: NOW.toString() });
+        await leads.save({
+            ...lead,
+            id: 'other',
+            flowId: 'default',
+            createdAt: new Date(NOW).toISOString(),
+        });
         const { get } = await serve(leads);
 
         const response = await get('/api/leads?flow=pousada-serra-verde');
@@ -82,7 +87,24 @@ describe('API de leitura do painel', () => {
         }
     });
 
-    it('lista os atendimentos humanos ativos', async () => {
+    it('returns the newest 50 leads when no limit is given', async () => {
+        const leads = new MemoryLeadStore();
+        for (let index = 0; index < 60; index += 1) {
+            const minute = String(index).padStart(2, '0');
+            await leads.save({
+                ...lead,
+                id: `lead-${minute}`,
+                createdAt: `2026-12-21T10:${minute}:00.000Z`,
+            });
+        }
+        const { get } = await serve(leads);
+
+        const body = (await (await get('/api/leads')).json()) as { leads: Lead[] };
+        expect(body.leads).toHaveLength(50);
+        expect(body.leads[0]?.id).toBe('lead-59');
+    });
+
+    it('lists the active human handoffs', async () => {
         const { get, sessions } = await serve();
         await sessions.set('5511900000402@c.us', {
             step: 'human_handoff',
@@ -94,11 +116,17 @@ describe('API de leitura do painel', () => {
 
         expect(await response.json()).toEqual({
             generatedAt: '2026-12-21T15:00:00.000Z',
-            handoffs: [{ contactId: '5511900000402@c.us', until: '2026-12-21T15:30:00.000Z' }],
+            handoffs: [
+                {
+                    contactId: '5511900000402@c.us',
+                    until: '2026-12-21T15:30:00.000Z',
+                    durationMinutes: 60,
+                },
+            ],
         });
     });
 
-    it('serve o painel sem token, com CSP restrita e sem dados embutidos', async () => {
+    it('serves the panel without a token, under a strict CSP and with no embedded data', async () => {
         const leads = new MemoryLeadStore();
         await leads.save(lead);
         const { get } = await serve(leads);
@@ -117,23 +145,23 @@ describe('API de leitura do painel', () => {
         expect(html).not.toContain('5511900000401');
     });
 
-    it('recusa um token curto demais', () => {
+    it('rejects a token that is too short', () => {
         expect(() =>
             createAdminRoutes({
                 token: 'curto',
                 leads: new MemoryLeadStore(),
                 sessions: new InMemorySessionStore(),
             }),
-        ).toThrow('pelo menos 24 caracteres');
+        ).toThrow('at least 24 characters');
     });
 
-    it('só entra nas rotas do bot quando ADMIN_API_TOKEN está definido', () => {
+    it('joins the bot routes only when ADMIN_API_TOKEN is set', () => {
         const flow = loadFlow('config/flows/default.json');
         const deps = { flow, leads: new MemoryLeadStore(), sessions: new InMemorySessionStore() };
         const paths = (apiToken: string | undefined) =>
             createBot(new FakeProvider(), {
                 ...deps,
-                config: { ...config, admin: { apiToken } },
+                config: { ...defaultConfig, admin: { apiToken } },
             }).routes.map((route) => route.path);
 
         expect(paths(undefined)).toEqual(['/metrics']);
@@ -141,18 +169,15 @@ describe('API de leitura do painel', () => {
     });
 });
 
-// Integração: a API lê do PostgreSQL de verdade quando DATABASE_URL existe (a CI sobe um).
-const connectionString = process.env.DATABASE_URL;
+// Integration: the API reads from a real PostgreSQL when TEST_DATABASE_URL is set (CI starts one).
+const connectionString = testDatabaseUrl();
 
-describe.skipIf(!connectionString)('API de leitura com PostgreSQL (integração)', () => {
-    it('lista leads gravados no Postgres', async () => {
-        // Schema próprio: os arquivos de teste rodam em paralelo no mesmo banco.
+describe.skipIf(!connectionString)('Admin read API with PostgreSQL (integration)', () => {
+    it('lists leads stored in Postgres', async () => {
+        // Own schema: test files run in parallel against the same database.
         const admin = new pg.Pool({ connectionString });
-        await admin.query('DROP SCHEMA IF EXISTS admin_api_test CASCADE');
-        await admin.query('CREATE SCHEMA admin_api_test');
-        const url = new URL(connectionString ?? '');
-        url.searchParams.set('options', '-c search_path=admin_api_test');
-        const store = new PostgresLeadStore({ connectionString: url.toString() });
+        const schema = await createTestSchema(connectionString ?? '', admin);
+        const store = new PostgresLeadStore({ connectionString: schema.url });
         try {
             await store.save(lead);
             const { get } = await serve(store);
@@ -161,7 +186,7 @@ describe.skipIf(!connectionString)('API de leitura com PostgreSQL (integração)
             expect(await (await get('/api/leads')).json()).toEqual({ leads: [lead] });
         } finally {
             await store.close();
-            await admin.query('DROP SCHEMA admin_api_test CASCADE');
+            await schema.drop();
             await admin.end();
         }
     });

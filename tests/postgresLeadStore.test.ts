@@ -6,9 +6,10 @@ import pg from 'pg';
 import { runMigrations } from '../src/database/migrate.ts';
 import type { Lead } from '../src/domain/types.ts';
 import { PostgresLeadStore } from '../src/utils/postgresLeadStore.ts';
+import { createTestSchema, testDatabaseUrl } from './helpers.ts';
 
-// Teste de integração: roda quando DATABASE_URL aponta para um banco descartável (a CI sobe um).
-const connectionString = process.env.DATABASE_URL;
+// Integration test: runs when TEST_DATABASE_URL points to a disposable database (CI starts one).
+const connectionString = testDatabaseUrl();
 
 function lead(id: string, createdAt: string, extra: Partial<Lead> = {}): Lead {
     return {
@@ -22,13 +23,16 @@ function lead(id: string, createdAt: string, extra: Partial<Lead> = {}): Lead {
     };
 }
 
-describe.skipIf(!connectionString)('PostgresLeadStore (integração)', () => {
-    const admin = new pg.Pool({ connectionString });
+describe.skipIf(!connectionString)('PostgresLeadStore (integration)', () => {
+    const bootstrap = new pg.Pool({ connectionString });
+    let schema: Awaited<ReturnType<typeof createTestSchema>>;
+    let admin: pg.Pool;
     let store: PostgresLeadStore;
 
     beforeAll(async () => {
-        await admin.query('DROP TABLE IF EXISTS leads, schema_migrations');
-        store = new PostgresLeadStore({ connectionString: connectionString ?? '' });
+        schema = await createTestSchema(connectionString ?? '', bootstrap);
+        admin = new pg.Pool({ connectionString: schema.url });
+        store = new PostgresLeadStore({ connectionString: schema.url });
     });
 
     beforeEach(async () => {
@@ -39,9 +43,11 @@ describe.skipIf(!connectionString)('PostgresLeadStore (integração)', () => {
     afterAll(async () => {
         await store.close();
         await admin.end();
+        await schema.drop();
+        await bootstrap.end();
     });
 
-    it('cria a tabela pelas migrações e registra a versão aplicada', async () => {
+    it('creates the table through migrations and records the applied version', async () => {
         const { rows } = await admin.query<{ version: string }>(
             'SELECT version FROM schema_migrations ORDER BY version',
         );
@@ -49,7 +55,7 @@ describe.skipIf(!connectionString)('PostgresLeadStore (integração)', () => {
         expect(await runMigrations(admin, 'migrations')).toEqual([]);
     });
 
-    it('salva um lead e o lê de volta com os campos do fluxo', async () => {
+    it('saves a lead and reads it back with the flow fields', async () => {
         const saved = lead('3f6c1f2e-7a52-4b8e-9d5e-1a2b3c4d5e6f', '2026-12-21T12:00:00.000Z');
 
         await store.save(saved);
@@ -59,7 +65,7 @@ describe.skipIf(!connectionString)('PostgresLeadStore (integração)', () => {
         expect(rows[0]?.data).toEqual({ name: 'Ana', guests: '2' });
     });
 
-    it('lista do mais recente ao mais antigo, com filtro por fluxo e limite', async () => {
+    it('lists from newest to oldest, with a flow filter and limit', async () => {
         const older = lead('00000000-0000-4000-8000-000000000001', '2026-12-20T10:00:00.000Z');
         const other = lead('00000000-0000-4000-8000-000000000002', '2026-12-21T10:00:00.000Z', {
             flowId: 'default',
@@ -75,7 +81,7 @@ describe.skipIf(!connectionString)('PostgresLeadStore (integração)', () => {
         ]);
     });
 
-    it('desfaz uma migração com erro e não a registra', async () => {
+    it('rolls back a failing migration and does not record it', async () => {
         const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'bot-migrations-'));
         await fs.writeFile(
             path.join(directory, '0001_broken.sql'),
@@ -84,10 +90,23 @@ describe.skipIf(!connectionString)('PostgresLeadStore (integração)', () => {
 
         try {
             await expect(runMigrations(admin, directory)).rejects.toThrow(
-                'A migração 0001_broken.sql falhou',
+                'Migration 0001_broken.sql failed',
             );
             const { rows } = await admin.query("SELECT to_regclass('broken_probe') AS name");
             expect(rows[0]).toEqual({ name: null });
+            const recorded = await admin.query(
+                "SELECT 1 FROM schema_migrations WHERE version = '0001_broken'",
+            );
+            expect(recorded.rowCount).toBe(0);
+
+            // Once fixed, the same file applies on the next start.
+            await fs.writeFile(
+                path.join(directory, '0001_broken.sql'),
+                'CREATE TABLE broken_probe (id int);',
+            );
+            expect(await runMigrations(admin, directory)).toEqual(['0001_broken']);
+            await admin.query('DROP TABLE broken_probe');
+            await admin.query("DELETE FROM schema_migrations WHERE version = '0001_broken'");
         } finally {
             await fs.rm(directory, { recursive: true, force: true });
         }

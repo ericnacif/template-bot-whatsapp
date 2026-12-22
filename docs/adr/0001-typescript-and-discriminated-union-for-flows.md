@@ -12,12 +12,12 @@ The engine itself branched on `node.type` with `if` chains and read optional fie
 ## Decision
 
 1. Migrate the whole codebase, tests included, to TypeScript with `strict`, `noUncheckedIndexedAccess`, `erasableSyntaxOnly` and `verbatimModuleSyntax`, linted by `typescript-eslint` `strictTypeChecked` with explicit `any` forbidden.
-2. Model a flow node as a **discriminated union on `type`**: `MenuNode | InputNode | MessageNode | HandoffNode | SaveLeadNode`, each with only its own fields.
+2. Model a flow node as a **discriminated union on `type`**: `MenuNode | InputNode | MessageNode | HandoffNode | SaveLeadNode`, each with only its own fields. (v2.4 added `AiReplyNode` for `ai_reply`, through the same union and the same exhaustive `switch`.)
 3. Treat the JSON file as `unknown` and convert it with `validateFlow(raw: unknown): Flow`. The validator checks every field, every `next` reference and every validator name, and returns the typed flow.
 4. In the engine, `switch` on `node.type` with an `assertNever` default, so adding a node type without handling it is a compile error.
 5. Write imports with `.ts` extensions and ship ES modules. Node 26 runs the sources directly (native type stripping) for `dev` and the simulator; `tsc` rewrites the extensions for the `dist/` build.
 
-Schema libraries such as Zod were considered. They would remove the hand-written validator, but add a runtime dependency and a second way of declaring types for a schema with five node types. The hand-written validator stays small and gives Portuguese error messages aimed at the flow author.
+Schema libraries such as Zod were considered. They would remove the hand-written validator, but add a runtime dependency and a second way of declaring types for a schema with five node types. The hand-written validator stays small and gives error messages aimed at the flow author. (Since v3.0 the flow is also described by a JSON Schema for editors; the loader remains the source of truth.)
 
 ## Consequences
 

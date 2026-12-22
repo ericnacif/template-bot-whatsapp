@@ -15,15 +15,15 @@ interface LeadRow {
 
 export interface PostgresLeadStoreOptions {
     connectionString: string;
-    /** Pasta das migrações SQL, relativa ao diretório de trabalho. */
+    /** SQL migrations folder, relative to the working directory. */
     migrationsDir?: string;
 }
 
 /**
- * Leads no PostgreSQL. As colunas fixas guardam a origem do lead; os campos
- * coletados pelo fluxo, que mudam de um fluxo para outro, vão em `data` (jsonb).
+ * Leads in PostgreSQL. Fixed columns hold where the lead came from; the fields
+ * collected by the flow, which differ from flow to flow, go in `data` (jsonb).
  *
- * A tabela é criada pelas migrações em `migrations/`, aplicadas no `init`.
+ * The table is created by the migrations in `migrations/`, applied on `init`.
  */
 export class PostgresLeadStore implements LeadStore {
     private readonly pool: pg.Pool;
@@ -32,13 +32,20 @@ export class PostgresLeadStore implements LeadStore {
 
     constructor({ connectionString, migrationsDir = 'migrations' }: PostgresLeadStoreOptions) {
         this.migrationsDir = path.resolve(process.cwd(), migrationsDir);
-        this.pool = new pg.Pool({ connectionString, max: 5 });
+        this.pool = new pg.Pool({
+            connectionString,
+            max: 5,
+            // Without limits, an unreachable database would hold the contact's queue forever.
+            connectionTimeoutMillis: 5000,
+            query_timeout: 10_000,
+            idleTimeoutMillis: 30_000,
+        });
         this.pool.on('error', (error) =>
             logError('postgres_pool_error', { error: errorMessage(error) }),
         );
     }
 
-    /** Aplica as migrações pendentes. Se falhar, a próxima chamada tenta de novo. */
+    /** Applies pending migrations. If that fails, the next call tries again. */
     init(): Promise<void> {
         this.ready ??= runMigrations(this.pool, this.migrationsDir).then(
             () => undefined,

@@ -2,27 +2,36 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { AiProvider, AiReplyRequest } from './provider.ts';
 import { AiUnavailableError } from './provider.ts';
 
-/** Regras fixas, somadas às instruções de cada node. */
-const CHANNEL_RULES = [
-    'Você responde clientes pelo WhatsApp, em português do Brasil.',
-    'Seja breve: no máximo 3 parágrafos curtos, sem títulos nem tabelas. Use *negrito* do WhatsApp só se ajudar.',
-    'Responda apenas com base nas instruções abaixo. Se não souber, diga que um atendente pode ajudar e sugira digitar "atendente".',
-    'Nunca invente preços, datas, disponibilidade ou políticas que não estejam nas instruções.',
-].join('\n');
+/** Fixed rules, added to the instructions of each node. The bot answers customers in Brazilian Portuguese. */
+function channelRules(handoffKeywords: readonly string[] = []): string {
+    const [keyword] = handoffKeywords;
+    const unknown = keyword
+        ? `Se não souber, diga que um atendente pode ajudar e sugira digitar "${keyword}".`
+        : 'Se não souber, diga que não tem essa informação e sugira procurar a equipe.';
+    return [
+        'Você responde clientes pelo WhatsApp, em português do Brasil.',
+        'Seja breve: no máximo 3 parágrafos curtos, sem títulos nem tabelas. Use *negrito* do WhatsApp só se ajudar.',
+        `Responda apenas com base nas instruções abaixo. ${unknown}`,
+        'Nunca invente preços, datas, disponibilidade ou políticas que não estejam nas instruções.',
+    ].join('\n');
+}
+
+/** Enough for three short paragraphs; a longer answer is cut and marked as such. */
+const MAX_TOKENS = 800;
 
 export interface ClaudeProviderOptions {
     apiKey: string;
     model: string;
     timeoutMs: number;
-    /** Permite injetar um `fetch` nos testes, sem chamar a API real. */
+    /** Injects a `fetch` in tests, so the real API is never called. */
     fetch?: typeof globalThis.fetch;
 }
 
 /**
- * Adaptador para a API da Anthropic (Claude).
+ * Adapter for the Anthropic API (Claude).
  *
- * Cada pergunta é uma chamada independente: o bot não guarda nem envia o
- * histórico da conversa, só as instruções do node e a pergunta do contato.
+ * Each question is an independent call: the bot neither stores nor sends the
+ * conversation history, only the node instructions and the contact's question.
  */
 export class ClaudeAiProvider implements AiProvider {
     readonly name = 'claude';
@@ -34,46 +43,46 @@ export class ClaudeAiProvider implements AiProvider {
         this.client = new Anthropic({ apiKey, timeout: timeoutMs, maxRetries: 1, fetch });
     }
 
-    async reply({ instructions, question }: AiReplyRequest): Promise<string> {
+    async reply({ instructions, question, handoffKeywords }: AiReplyRequest): Promise<string> {
         let response: Anthropic.Beta.BetaMessage;
         try {
             response = await this.client.beta.messages.create({
                 model: this.model,
-                max_tokens: 2048,
-                // Respostas curtas de atendimento: pouco raciocínio, menos espera e menor custo.
+                max_tokens: MAX_TOKENS,
+                // Short customer service answers: little reasoning, less waiting and lower cost.
                 output_config: { effort: 'low' },
-                // Se o modelo recusar por política, a API tenta de novo num modelo alternativo.
+                // If the model refuses on policy grounds, the API retries on a fallback model.
                 betas: ['server-side-fallback-2026-07-01'],
                 fallbacks: 'default',
                 system: [
-                    { type: 'text', text: CHANNEL_RULES },
+                    { type: 'text', text: channelRules(handoffKeywords) },
                     { type: 'text', text: instructions },
                 ],
                 messages: [{ role: 'user', content: question }],
             });
         } catch (error) {
-            // Erros de conexão e de tempo também são APIError, mas sem status HTTP.
+            // Connection and timeout errors are APIErrors too, but without an HTTP status.
             if (error instanceof Anthropic.APIError && error.status !== undefined) {
                 throw new AiUnavailableError(
-                    `A API da Anthropic falhou (${String(error.status)}).`,
+                    `The Anthropic API failed (${String(error.status)}).`,
                     {
                         cause: error,
                     },
                 );
             }
-            throw new AiUnavailableError('Não foi possível falar com a API da Anthropic.', {
+            throw new AiUnavailableError('Could not reach the Anthropic API.', {
                 cause: error,
             });
         }
 
         if (response.stop_reason === 'refusal') {
-            throw new AiUnavailableError('O modelo recusou a pergunta.');
+            throw new AiUnavailableError('The model refused the question.');
         }
         const text = response.content
             .flatMap((block) => (block.type === 'text' ? [block.text] : []))
             .join('')
             .trim();
-        if (text === '') throw new AiUnavailableError('O modelo devolveu uma resposta vazia.');
+        if (text === '') throw new AiUnavailableError('The model returned an empty answer.');
         return text;
     }
 }

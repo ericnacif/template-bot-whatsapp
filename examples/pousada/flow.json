@@ -1,4 +1,5 @@
 {
+    "$schema": "../../schemas/flow.schema.json",
     "id": "pousada-serra-verde",
     "name": "Pousada Serra Verde",
     "initialStep": "main_menu",
@@ -16,19 +17,19 @@
             "type": "menu",
             "message": "🌿 *Pousada Serra Verde*\n\nOlá! Como podemos ajudar?\n\n*1* - Conhecer acomodações\n*2* - Solicitar uma reserva\n*3* - Localização e horários\n*4* - Falar com um atendente\n\n_Digite o número da opção._",
             "options": {
-                "1": { "next": "rooms_menu" },
-                "2": { "next": "booking_name" },
-                "3": { "next": "location" },
-                "4": { "next": "human_handoff" }
+                "1": { "next": "rooms_menu", "label": "Acomodações" },
+                "2": { "next": "booking_name", "label": "Fazer uma reserva" },
+                "3": { "next": "location", "label": "Localização e horários" },
+                "4": { "next": "human_handoff", "label": "Falar com atendente" }
             }
         },
         "rooms_menu": {
             "type": "menu",
             "message": "🛏️ *Nossas acomodações*\n\n*1* - Chalé Casal\n*2* - Suíte Família\n*0* - Voltar ao menu\n\n_Valores e disponibilidade são demonstrativos._",
             "options": {
-                "1": { "next": "room_couple" },
-                "2": { "next": "room_family" },
-                "0": { "next": "main_menu" }
+                "1": { "next": "room_couple", "label": "Chalé Casal" },
+                "2": { "next": "room_family", "label": "Suíte Família" },
+                "0": { "next": "main_menu", "label": "Voltar ao menu" }
             }
         },
         "room_couple": {
@@ -48,15 +49,15 @@
             "field": "name",
             "validator": "non_empty",
             "message": "Perfeito! Para começar, qual é o seu *nome*?\n\n_Ao continuar, você autoriza o uso desses dados para responder à sua solicitação._",
-            "invalidMessage": "Digite um nome com pelo menos dois caracteres.",
+            "invalidMessage": "Pode me dizer o seu nome, por favor?",
             "next": "booking_checkin"
         },
         "booking_checkin": {
             "type": "input",
             "field": "checkin",
-            "validator": "date_br",
+            "validator": "future_date_br",
             "message": "Obrigado, {{lead.name}}! Qual é a data de *entrada*?\n\nUse o formato DD/MM/AAAA.",
-            "invalidMessage": "Não consegui reconhecer a data. Use o formato DD/MM/AAAA.",
+            "invalidMessage": "Informe uma data a partir de hoje, no formato DD/MM/AAAA.",
             "next": "booking_checkout"
         },
         "booking_checkout": {
@@ -70,9 +71,9 @@
         "booking_guests": {
             "type": "input",
             "field": "guests",
-            "validator": "positive_integer",
+            "validator": "max:20",
             "message": "Para quantos hóspedes será a reserva?",
-            "invalidMessage": "Informe uma quantidade entre 1 e 50.",
+            "invalidMessage": "Informe uma quantidade entre 1 e 20. Para grupos maiores, digite *atendente*.",
             "next": "booking_save"
         },
         "booking_save": {

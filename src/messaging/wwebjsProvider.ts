@@ -1,42 +1,92 @@
 import qrcode from 'qrcode-terminal';
 import wwebjs from 'whatsapp-web.js';
-import { config } from '../config.ts';
+import { defaultConfig } from '../config.ts';
 import type { IncomingMessage } from '../domain/types.ts';
 import { logError, logInfo, logWarn } from '../middlewares/logger.ts';
 import { errorMessage } from '../utils/errors.ts';
 import { shouldIgnore } from '../utils/messageFilter.ts';
 import type { MessageHandler, MessagingProvider } from './provider.ts';
+import { installPuppeteerCompat } from './puppeteerCompat.ts';
 
-/** Parte do `Client` do whatsapp-web.js que o adaptador usa; permite testar sem navegador. */
+/** A whatsapp-web.js message: the bot's fields plus its `type` (`chat` for text). */
+export type WwebjsMessage = IncomingMessage & { readonly type?: string };
+
+/** Types whose `body` is what the contact typed or tapped. */
+const TEXT_TYPES = new Set(['chat', 'buttons_response', 'list_response', 'template_button_reply']);
+
+/** Events WhatsApp delivers as messages that nobody typed: never answered. */
+const SYSTEM_TYPES = new Set([
+    'revoked',
+    'unknown',
+    'reaction',
+    'protocol',
+    'ciphertext',
+    'debug',
+    'call_log',
+    'e2e_notification',
+    'notification',
+    'notification_template',
+    'broadcast_notification',
+    'group_notification',
+    'gp2',
+]);
+
+/**
+ * Text passes as it is; system events are dropped (`undefined`); anything else a person sends
+ * (media, albums, video notes, events, polls, types WhatsApp adds later) is flagged like on the
+ * Cloud API, so the bot says it only reads text and a caption is never taken as a choice.
+ */
+function toIncoming(message: WwebjsMessage): IncomingMessage | undefined {
+    if (message.type === undefined || TEXT_TYPES.has(message.type)) return message;
+    if (SYSTEM_TYPES.has(message.type)) return undefined;
+    return {
+        from: message.from,
+        body: '',
+        unsupportedType: message.type,
+        ...(message.fromMe === undefined ? {} : { fromMe: message.fromMe }),
+        ...(message.isStatus === undefined ? {} : { isStatus: message.isStatus }),
+        ...(message.broadcast === undefined ? {} : { broadcast: message.broadcast }),
+        reply: (text) => message.reply(text),
+    };
+}
+
+/** The part of whatsapp-web.js's `Client` the adapter uses; lets tests run without a browser. */
 export interface WwebjsClient {
     on(event: 'qr', listener: (qr: string) => void): unknown;
     on(event: 'ready' | 'auth_failure', listener: () => void): unknown;
     on(event: 'disconnected', listener: (reason: string) => void): unknown;
-    on(event: 'message', listener: (message: IncomingMessage) => void): unknown;
+    on(event: 'message', listener: (message: WwebjsMessage) => void): unknown;
     initialize(): Promise<void>;
     destroy(): Promise<void>;
 }
 
 export interface WwebjsProviderOptions {
     client?: WwebjsClient;
+    /** Chromium used by Puppeteer when `client` is not given (the system one in containers). */
+    browserPath?: string | undefined;
     initialDelayMs?: number;
     maxDelayMs?: number;
 }
 
-function createDefaultClient(): WwebjsClient {
+function createDefaultClient(browserPath: string | undefined): WwebjsClient {
+    installPuppeteerCompat();
     return new wwebjs.Client({
         authStrategy: new wwebjs.LocalAuth(),
+        // The default cache folder (./.wwebjs_cache) is not writable by the image's user, and
+        // whatsapp-web.js writes it right after the QR scan; a failure there stops `ready`.
+        // Keep it next to the session, in the volume the bot already owns.
+        webVersionCache: { type: 'local', path: '.wwebjs_auth/web-cache' },
         puppeteer: {
             headless: true,
-            executablePath: config.whatsapp.browserPath,
+            executablePath: browserPath,
             args: ['--no-sandbox', '--disable-setuid-sandbox'],
         },
     });
 }
 
 /**
- * Adaptador para o WhatsApp Web (whatsapp-web.js): QR Code no terminal,
- * sessão local persistida e reconexão com backoff exponencial.
+ * Adapter for WhatsApp Web (whatsapp-web.js): QR code in the terminal,
+ * a persisted local session and reconnection with exponential backoff.
  */
 export class WwebjsProvider implements MessagingProvider {
     readonly name = 'wwebjs';
@@ -52,9 +102,10 @@ export class WwebjsProvider implements MessagingProvider {
     private reconnectDelay: number;
 
     constructor({
-        client = createDefaultClient(),
-        initialDelayMs = config.reconnect.initialDelayMs,
-        maxDelayMs = config.reconnect.maxDelayMs,
+        browserPath,
+        client = createDefaultClient(browserPath),
+        initialDelayMs = defaultConfig.reconnect.initialDelayMs,
+        maxDelayMs = defaultConfig.reconnect.maxDelayMs,
     }: WwebjsProviderOptions = {}) {
         this.client = client;
         this.initialDelayMs = initialDelayMs;
@@ -87,7 +138,7 @@ export class WwebjsProvider implements MessagingProvider {
 
     private bindEvents(): void {
         this.client.on('qr', (qr) => {
-            console.log('\n📱 Escaneie o QR Code abaixo com o seu WhatsApp:\n');
+            console.log('\n📱 Scan the QR code below with WhatsApp (Linked devices):\n');
             qrcode.generate(qr, { small: true });
         });
 
@@ -100,7 +151,7 @@ export class WwebjsProvider implements MessagingProvider {
         this.client.on('auth_failure', () => {
             this.ready = false;
             logError('auth_failure', {
-                hint: 'Apague a pasta .wwebjs_auth e escaneie o QR Code de novo.',
+                hint: 'Delete the .wwebjs_auth folder and scan the QR code again.',
             });
         });
 
@@ -110,9 +161,10 @@ export class WwebjsProvider implements MessagingProvider {
             this.scheduleReconnect();
         });
 
-        // Grupos, status, canais e mensagens próprias não são conversas com clientes.
-        this.client.on('message', (message) => {
-            if (shouldIgnore(message)) return;
+        // Groups, status updates, channels and our own messages are not customer conversations.
+        this.client.on('message', (raw) => {
+            const message = toIncoming(raw);
+            if (!message || shouldIgnore(message)) return;
             void this.handler?.(message);
         });
     }
@@ -130,6 +182,20 @@ export class WwebjsProvider implements MessagingProvider {
         }
     }
 
+    /**
+     * whatsapp-web.js leaves Chromium running after a logout or a failed `initialize()`;
+     * starting again without closing it would launch a second browser on the same profile.
+     */
+    private async reconnect(): Promise<void> {
+        if (this.stopped) return;
+        try {
+            await this.client.destroy();
+        } catch (error) {
+            logWarn('client_destroy_failed', { error: errorMessage(error) });
+        }
+        await this.initialize();
+    }
+
     private scheduleReconnect(): void {
         if (this.stopped || this.reconnectTimer) return;
         const delayMs = this.reconnectDelay;
@@ -137,7 +203,7 @@ export class WwebjsProvider implements MessagingProvider {
 
         this.reconnectTimer = setTimeout(() => {
             this.reconnectTimer = null;
-            void this.initialize();
+            void this.reconnect();
         }, delayMs);
         this.reconnectTimer.unref();
         this.reconnectDelay = Math.min(this.reconnectDelay * 2, this.maxDelayMs);

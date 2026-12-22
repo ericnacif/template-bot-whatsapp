@@ -5,7 +5,7 @@
 
 ## Context
 
-Item 11 of the improvement plan adds a REST API and a small web panel, so the team behind the bot can see captured leads and which contacts are waiting for a person. The obvious next feature for such a panel is the chat history: what each contact wrote and what the bot answered.
+Version 2.5.0 of the roadmap adds a REST API and a small web panel, so the team behind the bot can see captured leads and which contacts are waiting for a person. The obvious next feature for such a panel is the chat history: what each contact wrote and what the bot answered.
 
 The bot does not store messages today. Logs carry an anonymized contact hash and, by default, never the message body. Leads keep only the fields a flow explicitly asks for.
 

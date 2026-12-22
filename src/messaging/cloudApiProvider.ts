@@ -1,16 +1,22 @@
 import crypto from 'node:crypto';
 import type http from 'node:http';
 import type { Config } from '../config.ts';
-import type { IncomingMessage } from '../domain/types.ts';
+import type { IncomingMessage, MenuChoice } from '../domain/types.ts';
 import type { HttpRoute } from '../http/server.ts';
-import { PayloadTooLargeError, readBody, sendJson, sendText } from '../http/server.ts';
+import { PayloadTooLargeError, readBody, requestUrl, sendJson, sendText } from '../http/server.ts';
 import { anonymizeUserId, logDebug, logError, logWarn } from '../middlewares/logger.ts';
 import { errorMessage } from '../utils/errors.ts';
+import type { MessageDeduplicator } from './deduplicator.ts';
+import { InMemoryDeduplicator } from './deduplicator.ts';
 import type { MessageHandler, MessagingProvider } from './provider.ts';
 
 const GRAPH_API_URL = 'https://graph.facebook.com';
 const MAX_BODY_BYTES = 1024 * 1024;
-const SEEN_MESSAGE_LIMIT = 1000;
+/**
+ * Longest wait honored from a `Retry-After` header. Meta asking for more means the retry
+ * would fail too, so the send gives up instead of stalling the contact's queue.
+ */
+const MAX_RETRY_AFTER_MS = 30_000;
 
 export interface CloudApiCredentials {
     accessToken: string;
@@ -21,20 +27,152 @@ export interface CloudApiCredentials {
     webhookPath: string;
 }
 
-export interface CloudApiProviderOptions extends CloudApiCredentials {
-    /** Permite trocar o `fetch` nos testes. */
-    fetch?: typeof fetch;
+/** How a Graph API call is retried. */
+export interface GraphRetryPolicy {
+    /** Total attempts, the first one included. */
+    attempts: number;
+    /** Wait before the second attempt; it doubles after each failure (plus jitter). */
+    baseDelayMs: number;
+    /** Each attempt is aborted after this long. */
+    timeoutMs: number;
 }
 
-/** Mensagem de texto como chega no webhook (`entry[].changes[].value.messages[]`). */
-interface CloudTextMessage {
+export const DEFAULT_RETRY_POLICY: GraphRetryPolicy = {
+    attempts: 3,
+    baseDelayMs: 500,
+    timeoutMs: 10_000,
+};
+
+export interface CloudApiProviderOptions extends CloudApiCredentials {
+    /** Swaps `fetch` in tests. */
+    fetch?: typeof fetch;
+    /** Defaults to an in-memory set; use the Redis one with several instances. */
+    deduplicator?: MessageDeduplicator;
+    retry?: Partial<GraphRetryPolicy>;
+    /** Swaps the wait between retries in tests. */
+    sleep?: (ms: number) => Promise<void>;
+}
+
+/** Error from the Graph API, with the HTTP status when there was a response. */
+export class GraphApiError extends Error {
+    readonly status: number | undefined;
+    /** Meta's own error code (`error.code` in the body), when the response had one. */
+    readonly code: number | undefined;
+
+    constructor(message: string, status?: number, code?: number) {
+        super(message);
+        this.name = 'GraphApiError';
+        this.status = status;
+        this.code = code;
+    }
+}
+
+/** Reads `error.code` from a Graph API error body. */
+function graphErrorCode(body: string): number | undefined {
+    try {
+        const parsed: unknown = JSON.parse(body);
+        const code = isRecord(parsed) && isRecord(parsed.error) ? parsed.error.code : undefined;
+        return typeof code === 'number' ? code : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Outside the 24-hour customer service window, Meta refuses any free-form message. */
+const OUTSIDE_SERVICE_WINDOW = 131047;
+
+/**
+ * Whether Meta refused the interactive message for its format (a 400), so the same menu as plain
+ * text can go through. Auth errors, the 24-hour window and the like would fail as text too.
+ */
+function isFormatRejection(error: unknown): error is GraphApiError {
+    return (
+        error instanceof GraphApiError &&
+        error.status === 400 &&
+        error.code !== OUTSIDE_SERVICE_WINDOW
+    );
+}
+
+/** 429 (rate limit) and 5xx are transient; other 4xx mean the request itself is wrong. */
+function isRetryableStatus(status: number): boolean {
+    return status === 429 || status >= 500;
+}
+
+/** `Retry-After` in seconds or as an HTTP date; `undefined` when absent or invalid. */
+export function retryAfterMs(header: string | null, now = Date.now()): number | undefined {
+    if (header === null || header.trim() === '') return undefined;
+    const seconds = Number(header);
+    const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
+    if (!Number.isFinite(ms) || ms < 0) return undefined;
+    return ms;
+}
+
+const defaultSleep = (ms: number) =>
+    new Promise<void>((resolve) => {
+        setTimeout(resolve, ms);
+    });
+
+/** A webhook message reduced to what the bot needs (`entry[].changes[].value.messages[]`). */
+export interface CloudInboundMessage {
     from: string;
     id: string;
-    type: 'text';
-    text: { body: string };
+    /** What the contact typed, or the id of the button or list row they tapped. */
+    body: string;
+    /** Original `type` of a message the bot cannot read, such as `image` or `audio`. */
+    unsupportedType?: string;
 }
 
-/** Lê e confere as credenciais da Cloud API, com um erro claro para cada uma que faltar. */
+/** Limits from the Cloud API reference for interactive messages. */
+const INTERACTIVE_LIMITS = {
+    bodyLength: 1024,
+    buttons: 3,
+    buttonTitleLength: 20,
+    listRows: 10,
+    rowTitleLength: 24,
+    buttonIdLength: 256,
+    rowIdLength: 200,
+} as const;
+const LIST_BUTTON_TEXT = 'Ver opções';
+
+/**
+ * Picks how to show a menu: up to 3 short options as reply buttons, up to 10 as a list, and
+ * plain text past the limits (the menu text always lists the options as well).
+ */
+export function interactiveMenuPayload(
+    body: string,
+    choices: readonly MenuChoice[],
+): Record<string, unknown> | undefined {
+    const limits = INTERACTIVE_LIMITS;
+    if (body.trim() === '' || body.length > limits.bodyLength || choices.length === 0) {
+        return undefined;
+    }
+    // Meta rejects blank, padded or repeated titles; the plain-text menu has no such limits.
+    const titles = choices.map(({ title }) => title);
+    const clean = titles.every((title) => title !== '' && title.trim() === title);
+    if (!clean || new Set(titles).size !== titles.length) return undefined;
+    const fits = (titleMax: number, idMax: number) =>
+        choices.every(({ id, title }) => title.length <= titleMax && id.length <= idMax);
+
+    if (choices.length <= limits.buttons && fits(limits.buttonTitleLength, limits.buttonIdLength)) {
+        return {
+            type: 'button',
+            body: { text: body },
+            action: {
+                buttons: choices.map(({ id, title }) => ({ type: 'reply', reply: { id, title } })),
+            },
+        };
+    }
+    if (choices.length <= limits.listRows && fits(limits.rowTitleLength, limits.rowIdLength)) {
+        return {
+            type: 'list',
+            body: { text: body },
+            action: { button: LIST_BUTTON_TEXT, sections: [{ rows: choices }] },
+        };
+    }
+    return undefined;
+}
+
+/** Reads and checks the Cloud API credentials, with a clear error for each missing one. */
 export function cloudCredentialsFromConfig({ cloud }: Pick<Config, 'cloud'>): CloudApiCredentials {
     const required = {
         accessToken: ['CLOUD_API_ACCESS_TOKEN', cloud.accessToken],
@@ -46,7 +184,7 @@ export function cloudCredentialsFromConfig({ cloud }: Pick<Config, 'cloud'>): Cl
         .filter(([, value]) => !value)
         .map(([name]) => name);
     if (missing.length > 0) {
-        throw new Error(`MESSAGING_PROVIDER=cloud exige as variáveis: ${missing.join(', ')}.`);
+        throw new Error(`MESSAGING_PROVIDER=cloud requires: ${missing.join(', ')}.`);
     }
     return {
         accessToken: cloud.accessToken ?? '',
@@ -58,7 +196,7 @@ export function cloudCredentialsFromConfig({ cloud }: Pick<Config, 'cloud'>): Cl
     };
 }
 
-/** Confere `X-Hub-Signature-256` (HMAC-SHA256 do corpo cru com o app secret) em tempo constante. */
+/** Checks `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the app secret) in constant time. */
 export function isValidSignature(
     rawBody: Buffer,
     header: string | undefined,
@@ -78,37 +216,119 @@ function asArray(value: unknown): unknown[] {
     return Array.isArray(value) ? value : [];
 }
 
-function isTextMessage(value: unknown): value is CloudTextMessage {
-    return (
-        isRecord(value) &&
-        value.type === 'text' &&
-        typeof value.from === 'string' &&
-        typeof value.id === 'string' &&
-        isRecord(value.text) &&
-        typeof value.text.body === 'string'
-    );
+function stringField(value: unknown, key: string): string | undefined {
+    return isRecord(value) && typeof value[key] === 'string' ? value[key] : undefined;
+}
+
+/** Reads the body of a text, a reply button / list row tap or a template quick reply. */
+function readMessage(value: unknown): CloudInboundMessage | undefined {
+    if (!isRecord(value)) return undefined;
+    const from = stringField(value, 'from');
+    const id = stringField(value, 'id');
+    const type = stringField(value, 'type');
+    if (from === undefined || id === undefined || type === undefined) return undefined;
+
+    let body: string | undefined;
+    if (type === 'text') {
+        body = stringField(value.text, 'body');
+    } else if (type === 'interactive' && isRecord(value.interactive)) {
+        const { interactive } = value;
+        if (interactive.type === 'button_reply') body = stringField(interactive.button_reply, 'id');
+        else if (interactive.type === 'list_reply')
+            body = stringField(interactive.list_reply, 'id');
+        else return { from, id, body: '', unsupportedType: 'interactive' };
+    } else if (type === 'button') {
+        body = stringField(value.button, 'payload') ?? stringField(value.button, 'text');
+    } else if (type === 'reaction' || type === 'system' || type === 'request_welcome') {
+        // Reactions, system notices (such as a number change) and the event Meta sends when a
+        // contact opens the chat for the first time: nobody typed anything, so no answer.
+        return undefined;
+    } else {
+        return { from, id, body: '', unsupportedType: type };
+    }
+    return body === undefined ? undefined : { from, id, body };
 }
 
 /**
- * Extrai as mensagens de texto de um payload de webhook da Cloud API.
- * Status de entrega, reações e mídia são ignorados.
+ * Reads the messages of a Cloud API webhook payload: texts, taps on reply buttons and list
+ * rows (as their id, so a button `1` works like typing `1`) and template quick replies.
+ * Media, locations, contacts, other interactive replies and the messages Meta itself cannot
+ * represent (`unsupported`) come back flagged with `unsupportedType`. Delivery statuses,
+ * reactions and system notices are ignored.
+ *
+ * A webhook belongs to the Meta app, so it also receives events for every other number on the
+ * app; with `phoneNumberId`, only messages sent to that number are returned.
  */
-export function extractTextMessages(payload: unknown): CloudTextMessage[] {
+export function extractMessages(payload: unknown, phoneNumberId?: string): CloudInboundMessage[] {
     if (!isRecord(payload) || payload.object !== 'whatsapp_business_account') return [];
     return asArray(payload.entry)
         .flatMap((entry) => (isRecord(entry) ? asArray(entry.changes) : []))
         .filter((change) => isRecord(change) && change.field === 'messages')
-        .flatMap((change) =>
-            isRecord(change) && isRecord(change.value) ? asArray(change.value.messages) : [],
-        )
-        .filter(isTextMessage);
+        .flatMap((change) => {
+            if (!isRecord(change) || !isRecord(change.value)) return [];
+            const target = stringField(change.value.metadata, 'phone_number_id');
+            if (phoneNumberId !== undefined && target !== phoneNumberId) {
+                logDebug('cloud_message_other_number');
+                return [];
+            }
+            return asArray(change.value.messages);
+        })
+        .map(readMessage)
+        .filter((message) => message !== undefined);
 }
 
 /**
- * Adaptador para a WhatsApp Cloud API (API oficial da Meta).
+ * Logs replies Meta could not deliver (status `failed`), with Meta's error code and title only:
+ * no phone number, no text. Other statuses (sent, delivered, read) are ignored.
+ */
+export function logFailedDeliveries(payload: unknown): void {
+    if (!isRecord(payload)) return;
+    for (const entry of asArray(payload.entry)) {
+        for (const change of isRecord(entry) ? asArray(entry.changes) : []) {
+            if (!isRecord(change) || !isRecord(change.value)) continue;
+            for (const status of asArray(change.value.statuses)) {
+                if (!isRecord(status) || status.status !== 'failed') continue;
+                const [error] = asArray(status.errors);
+                logWarn('cloud_delivery_failed', {
+                    code: isRecord(error) ? error.code : undefined,
+                    title: isRecord(error) ? error.title : undefined,
+                });
+            }
+        }
+    }
+}
+
+/** Meta rejects text messages longer than this. */
+export const MAX_TEXT_LENGTH = 4096;
+
+/**
+ * Splits a text into parts of at most `limit` characters, preferring paragraph, line and word
+ * breaks, so a long answer arrives as several messages instead of being rejected.
+ */
+export function splitText(text: string, limit: number): string[] {
+    const parts: string[] = [];
+    let rest = text;
+    while (rest.length > limit) {
+        const window = rest.slice(0, limit);
+        let cut = window.lastIndexOf('\n');
+        if (cut < limit / 2) cut = window.lastIndexOf(' ');
+        if (cut < limit / 2) {
+            cut = limit;
+            // Never split an emoji (a surrogate pair) in half.
+            if (/[\uD800-\uDBFF]/.test(window.charAt(cut - 1))) cut -= 1;
+        }
+        parts.push(rest.slice(0, cut).trimEnd());
+        rest = rest.slice(cut).trimStart();
+    }
+    if (rest !== '' || parts.length === 0) parts.push(rest);
+    return parts;
+}
+
+/**
+ * Adapter for the WhatsApp Cloud API (Meta's official API).
  *
- * Recebe mensagens por webhook HTTP (verificação `GET` e eventos `POST` assinados)
- * e responde pela Graph API. Não usa navegador nem QR Code.
+ * Receives messages on an HTTP webhook (`GET` verification and signed `POST` events)
+ * and replies through the Graph API. No browser, no QR code.
  */
 export class CloudApiProvider implements MessagingProvider {
     readonly name = 'cloud';
@@ -116,13 +336,25 @@ export class CloudApiProvider implements MessagingProvider {
 
     private readonly credentials: CloudApiCredentials;
     private readonly fetch: typeof fetch;
-    private readonly seenMessageIds = new Set<string>();
+    private readonly deduplicator: MessageDeduplicator;
+    private readonly retry: GraphRetryPolicy;
+    private readonly sleep: (ms: number) => Promise<void>;
     private handler: MessageHandler | null = null;
     private running = false;
+    private readonly pending = new Set<Promise<void>>();
 
-    constructor({ fetch: fetchImpl = globalThis.fetch, ...credentials }: CloudApiProviderOptions) {
+    constructor({
+        fetch: fetchImpl = globalThis.fetch,
+        deduplicator = new InMemoryDeduplicator(),
+        retry,
+        sleep = defaultSleep,
+        ...credentials
+    }: CloudApiProviderOptions) {
         this.credentials = credentials;
         this.fetch = fetchImpl;
+        this.deduplicator = deduplicator;
+        this.retry = { ...DEFAULT_RETRY_POLICY, ...retry };
+        this.sleep = sleep;
         this.routes = [
             {
                 method: 'GET',
@@ -155,35 +387,107 @@ export class CloudApiProvider implements MessagingProvider {
         return this.running;
     }
 
-    /** Envia um texto ao contato pela Graph API. */
-    async sendText(to: string, body: string): Promise<void> {
-        const { graphApiVersion, phoneNumberId, accessToken } = this.credentials;
-        const response = await this.fetch(
-            `${GRAPH_API_URL}/${graphApiVersion}/${phoneNumberId}/messages`,
-            {
-                method: 'POST',
-                headers: {
-                    authorization: `Bearer ${accessToken}`,
-                    'content-type': 'application/json',
-                },
-                body: JSON.stringify({
-                    messaging_product: 'whatsapp',
-                    recipient_type: 'individual',
-                    to,
-                    type: 'text',
-                    text: { preview_url: false, body },
-                }),
-            },
-        );
-        if (!response.ok) {
-            const detail = await response.text();
-            throw new Error(`Graph API respondeu ${response.status}: ${detail.slice(0, 300)}`);
+    /** Waits for acknowledged webhooks that are still being processed. */
+    async drain(): Promise<void> {
+        while (this.pending.size > 0) {
+            await Promise.allSettled([...this.pending]);
         }
     }
 
-    /** Verificação do webhook feita pela Meta ao salvar a URL no painel. */
+    /** Sends a text to the contact through the Graph API, split when it passes Meta's limit. */
+    async sendText(to: string, body: string): Promise<void> {
+        for (const part of splitText(body, MAX_TEXT_LENGTH)) {
+            await this.postMessage({
+                messaging_product: 'whatsapp',
+                recipient_type: 'individual',
+                to,
+                type: 'text',
+                text: { preview_url: false, body: part },
+            });
+        }
+    }
+
+    /**
+     * Sends a menu as reply buttons or a list when it fits, as text otherwise. If Meta rejects
+     * the interactive message (a 4xx), the menu goes out as text, which always lists the options.
+     */
+    async sendMenu(to: string, body: string, choices: readonly MenuChoice[]): Promise<void> {
+        const interactive = interactiveMenuPayload(body, choices);
+        if (!interactive) {
+            await this.sendText(to, body);
+            return;
+        }
+        try {
+            await this.postMessage({
+                messaging_product: 'whatsapp',
+                recipient_type: 'individual',
+                to,
+                type: 'interactive',
+                interactive,
+            });
+        } catch (error) {
+            if (!isFormatRejection(error)) throw error;
+            logWarn('interactive_menu_rejected', { status: error.status, code: error.code });
+            await this.sendText(to, body);
+        }
+    }
+
+    /**
+     * POSTs to `/{phone-number-id}/messages`, retrying 429, 5xx, timeouts and network errors
+     * with exponential backoff (or the `Retry-After` Meta sends). Delivery is at least once:
+     * a timed-out request may have gone through, and the retry can repeat that message.
+     */
+    private async postMessage(payload: Record<string, unknown>): Promise<void> {
+        const { graphApiVersion, phoneNumberId, accessToken } = this.credentials;
+        const url = `${GRAPH_API_URL}/${graphApiVersion}/${phoneNumberId}/messages`;
+
+        for (let attempt = 1; ; attempt += 1) {
+            let error: GraphApiError;
+            let waitMs: number | undefined;
+            try {
+                const response = await this.fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        authorization: `Bearer ${accessToken}`,
+                        'content-type': 'application/json',
+                    },
+                    body: JSON.stringify(payload),
+                    signal: AbortSignal.timeout(this.retry.timeoutMs),
+                });
+                if (response.ok) {
+                    // Release the connection for keep-alive; the body is not needed.
+                    await response.body?.cancel();
+                    return;
+                }
+                const text = await response.text();
+                error = new GraphApiError(
+                    `Graph API answered ${String(response.status)}: ${text.slice(0, 300)}`,
+                    response.status,
+                    graphErrorCode(text),
+                );
+                if (!isRetryableStatus(response.status)) throw error;
+                waitMs = retryAfterMs(response.headers.get('retry-after'));
+                if (waitMs !== undefined && waitMs > MAX_RETRY_AFTER_MS) throw error;
+            } catch (caught) {
+                if (caught instanceof GraphApiError) throw caught;
+                error = new GraphApiError(`Graph API request failed: ${errorMessage(caught)}`);
+            }
+
+            if (attempt >= this.retry.attempts) throw error;
+            const backoff = this.retry.baseDelayMs * 2 ** (attempt - 1);
+            const delay = waitMs ?? backoff + Math.random() * backoff * 0.2;
+            logWarn('graph_api_retry', {
+                attempt,
+                status: error.status,
+                delayMs: Math.round(delay),
+            });
+            await this.sleep(delay);
+        }
+    }
+
+    /** Webhook verification Meta performs when the URL is saved in the dashboard. */
     private verifyWebhook(request: http.IncomingMessage, response: http.ServerResponse): void {
-        const params = new URL(request.url ?? '/', 'http://localhost').searchParams;
+        const params = requestUrl(request)?.searchParams ?? new URLSearchParams();
         const mode = params.get('hub.mode');
         const token = params.get('hub.verify_token') ?? '';
         const challenge = params.get('hub.challenge') ?? '';
@@ -200,6 +504,12 @@ export class CloudApiProvider implements MessagingProvider {
         request: http.IncomingMessage,
         response: http.ServerResponse,
     ): Promise<void> {
+        // Before start and during shutdown: a 503 makes Meta deliver the event again later,
+        // while a 200 followed by a dropped message would lose it for good.
+        if (!this.running || !this.handler) {
+            sendJson(response, 503, { status: 'not_ready' });
+            return;
+        }
         let rawBody: Buffer;
         try {
             rawBody = await readBody(request, MAX_BODY_BYTES);
@@ -232,43 +542,42 @@ export class CloudApiProvider implements MessagingProvider {
             return;
         }
 
-        // A Meta reenvia eventos sem 200 rápido; o processamento continua depois da resposta.
+        // Meta resends events that are not acknowledged quickly, so processing continues
+        // after the 200.
         sendJson(response, 200, { status: 'received' });
-        for (const message of extractTextMessages(payload)) {
-            this.dispatch(message);
+        logFailedDeliveries(payload);
+        for (const message of extractMessages(payload, this.credentials.phoneNumberId)) {
+            const task = this.dispatch(message);
+            this.pending.add(task);
+            void task.finally(() => this.pending.delete(task));
         }
     }
 
-    private dispatch(cloudMessage: CloudTextMessage): void {
+    private async dispatch(cloudMessage: CloudInboundMessage): Promise<void> {
         if (!this.running || !this.handler) return;
-        if (this.isDuplicate(cloudMessage.id)) {
+        // Claimed before processing: a message whose processing fails is not retried, which
+        // avoids replying twice when the failure happened after the reply went out.
+        if (!(await this.deduplicator.claim(cloudMessage.id))) {
             logDebug('cloud_message_duplicate');
             return;
         }
+        const handler = this.handler;
 
+        const { from, body, unsupportedType } = cloudMessage;
         const message: IncomingMessage = {
-            from: cloudMessage.from,
-            body: cloudMessage.text.body,
-            reply: (text) => this.sendText(cloudMessage.from, text),
+            from,
+            body,
+            ...(unsupportedType === undefined ? {} : { unsupportedType }),
+            reply: (text) => this.sendText(from, text),
+            replyMenu: (text, choices) => this.sendMenu(from, text, choices),
         };
 
-        this.handler(message).catch((error: unknown) => {
+        await handler(message).catch((error: unknown) => {
             logError('cloud_message_failed', {
                 userHash: anonymizeUserId(cloudMessage.from),
                 error: errorMessage(error),
             });
         });
-    }
-
-    /** A Meta pode entregar o mesmo evento mais de uma vez; guarda os últimos ids vistos. */
-    private isDuplicate(id: string): boolean {
-        if (this.seenMessageIds.has(id)) return true;
-        this.seenMessageIds.add(id);
-        if (this.seenMessageIds.size > SEEN_MESSAGE_LIMIT) {
-            const oldest = this.seenMessageIds.values().next().value;
-            if (oldest !== undefined) this.seenMessageIds.delete(oldest);
-        }
-        return false;
     }
 }
 

@@ -4,16 +4,16 @@ import { pingCommand } from './ping.ts';
 export type Command = (message: IncomingMessage) => Promise<unknown>;
 
 /**
- * Registro de comandos por palavra-chave.
+ * Keyword command registry.
  *
- * Para adicionar um comando, crie o handler em `src/commands/<nome>.ts`
- * e registre a palavra-chave aqui. O router não precisa mudar.
+ * To add a command, create its handler in `src/commands/<name>.ts`
+ * and register the keyword here. The router does not change.
  */
 export const commands: Readonly<Record<string, Command>> = {
     ping: pingCommand,
 };
 
-/** Resolve o handler para um texto já normalizado, ou `null` se não houver comando. */
+/** Resolves the handler for normalized text, or `null` when there is no command. */
 export function resolveCommand(body: string): Command | null {
     return Object.hasOwn(commands, body) ? (commands[body] ?? null) : null;
 }

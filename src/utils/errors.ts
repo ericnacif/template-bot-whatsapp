@@ -1,4 +1,4 @@
-/** Extrai uma mensagem legível de qualquer valor lançado. */
+/** Extracts a readable message from any thrown value. */
 export function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }

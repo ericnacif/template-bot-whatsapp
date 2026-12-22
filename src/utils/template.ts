@@ -1,5 +1,5 @@
 /**
- * Substitui `{{ caminho.do.valor }}` pelos valores do contexto.
+ * Replaces `{{ path.to.value }}` with values from the context.
  * Valores ausentes viram texto vazio.
  */
 export function renderTemplate(text = '', context: object = {}): string {

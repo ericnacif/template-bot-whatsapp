@@ -5,22 +5,32 @@ on:
         branches: [main]
     pull_request:
         branches: [main]
+    # The release workflow runs the same checks before publishing an image.
+    workflow_call:
 
 permissions:
     contents: read
 
+# A new push to a PR cancels its older run, keyed on the PR ref (refs/pull/N/merge). Runs on
+# main are never cancelled, so every commit there is checked to the end. Called from the release
+# workflow, the group takes the caller's name, so a release never cancels CI or the reverse.
 concurrency:
-    group: ci-${{ github.ref }}
-    cancel-in-progress: true
+    group: ci-${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# All actions are pinned to a commit, first-party ones included: a moved tag cannot change
+# what runs here. Dependabot keeps the pins current.
 
 jobs:
     quality:
         runs-on: ubuntu-latest
+        timeout-minutes: 15
 
-        # Bancos descartáveis para os testes de integração dos drivers.
+        # Disposable databases for the drivers' integration tests: the same images as
+        # docker-compose.yml (a step below checks they match).
         services:
             redis:
-                image: redis:7-alpine
+                image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
                 ports:
                     - 6379:6379
                 options: >-
@@ -29,7 +39,7 @@ jobs:
                     --health-timeout 3s
                     --health-retries 10
             postgres:
-                image: postgres:18-alpine
+                image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
                 env:
                     POSTGRES_USER: bot
                     POSTGRES_PASSWORD: bot
@@ -42,22 +52,33 @@ jobs:
                     --health-timeout 3s
                     --health-retries 10
 
+        # Tests read TEST_* names only, so they can never touch the bot's own databases.
         env:
-            REDIS_URL: redis://127.0.0.1:6379
-            DATABASE_URL: postgres://bot:bot@127.0.0.1:5432/bot_test
+            TEST_REDIS_URL: redis://127.0.0.1:6379
+            TEST_DATABASE_URL: postgres://bot:bot@127.0.0.1:5432/bot_test
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
 
             - name: Setup Node.js
-              uses: actions/setup-node@v7
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: .nvmrc
                   cache: npm
 
             - name: Install dependencies
               run: npm ci
+
+            - name: Service images match docker-compose.yml
+              run: |
+                  for image in redis postgres; do
+                      ci=$(grep -oE "image: $image:[^ ]+" .github/workflows/ci.yml | head -1)
+                      compose=$(grep -oE "image: $image:[^ ]+" docker-compose.yml)
+                      [ "$ci" = "$compose" ] || { echo "::error::$image: CI uses '$ci', compose '$compose'"; exit 1; }
+                  done
 
             - name: Lint
               run: npm run lint
@@ -74,18 +95,69 @@ jobs:
             - name: Tests
               run: npm run test:coverage
 
+            - name: Keep the coverage summary for the badge
+              if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: coverage-summary
+                  path: coverage/coverage-summary.json
+                  retention-days: 1
+
             - name: Audit production dependencies
-              run: npm audit --omit=dev --audit-level=critical
+              run: npm audit --omit=dev
+
+    # Publishes the line coverage of main as a Shields endpoint on the `badges` branch, which
+    # holds only that file. The README badge reads it, so the number always comes from CI.
+    coverage-badge:
+        needs: quality
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            contents: write
+        steps:
+            - name: Download the coverage summary
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: coverage-summary
+
+            - name: Publish the badge
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  pct=$(node -p "require('./coverage-summary.json').total.lines.pct")
+                  color=$(node -p "$pct >= 95 ? 'brightgreen' : $pct >= 90 ? 'green' : $pct >= 80 ? 'yellow' : 'red'")
+                  mkdir badges && cd badges
+                  printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}\n' "$pct" "$color" > coverage.json
+                  git init -q -b badges
+                  git add coverage.json
+                  git -c user.name='github-actions[bot]' \
+                      -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+                      commit -q -m "chore: coverage ${pct}% at ${GITHUB_SHA::7}"
+                  git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" badges
 
     docker:
         runs-on: ubuntu-latest
+        timeout-minutes: 30
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
 
             - name: Build image
               run: docker build -t template-bot-whatsapp:ci .
+
+            # Fails on fixable critical or high CVEs in the OS packages (Chromium included) and
+            # the production node_modules of the image.
+            - name: Scan the image with Trivy
+              uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+              with:
+                  image-ref: template-bot-whatsapp:ci
+                  severity: CRITICAL,HIGH
+                  ignore-unfixed: true
+                  exit-code: '1'
 
             - name: Smoke test /health
               run: |
@@ -100,13 +172,13 @@ jobs:
             - name: Smoke test the simulator
               run: |
                   printf 'oi\n/sair\n' \
-                      | docker run -i --rm template-bot-whatsapp:ci npm run simulate:pousada \
+                      | docker run -i --rm template-bot-whatsapp:ci demo \
                       | tee simulate.log
                   grep -q 'Pousada Serra Verde' simulate.log
 
             - name: Compose creates the database schema
               run: |
-                  docker rm -f bot  # libera a porta 3000 usada pelo teste do /health
+                  docker rm -f bot  # frees port 3000, used by the /health test
                   touch .env
                   docker compose up -d --wait --wait-timeout 120
                   docker compose exec -T postgres \

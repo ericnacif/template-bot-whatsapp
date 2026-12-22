@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { once } from 'node:events';
+import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { closeHttpServer, startHttpServer } from '../src/http/server.ts';
 
 describe('health server', () => {
-    it('separa liveness de readiness do WhatsApp', async () => {
+    it('separates liveness from WhatsApp readiness', async () => {
         let ready = false;
         const server = startHttpServer({ port: 0, getStatus: () => ({ ready, queueSize: 2 }) });
         await once(server, 'listening');
@@ -26,7 +27,65 @@ describe('health server', () => {
         }
     });
 
-    it('responde 404 para rotas desconhecidas', async () => {
+    it('reports a channel that is up while Redis is down as not ready', async () => {
+        const server = startHttpServer({
+            port: 0,
+            getStatus: () => ({ ready: false, channelReady: true, redis: 'disconnected' }),
+        });
+        await once(server, 'listening');
+        const { port } = server.address() as AddressInfo;
+
+        try {
+            const response = await fetch(`http://127.0.0.1:${String(port)}/ready`);
+            expect(response.status).toBe(503);
+            expect(await response.json()).toMatchObject({
+                whatsapp: 'connected',
+                redis: 'disconnected',
+            });
+        } finally {
+            await closeHttpServer(server);
+        }
+    });
+
+    it('answers 400 to a target that is not a valid URL instead of crashing', async () => {
+        const server = startHttpServer({ port: 0 });
+        await once(server, 'listening');
+        const { port } = server.address() as AddressInfo;
+
+        try {
+            const socket = net.connect(port, '127.0.0.1');
+            await once(socket, 'connect');
+            socket.write('GET http://[bad HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+            let raw = '';
+            socket.on('data', (chunk: Buffer) => {
+                raw += chunk.toString();
+            });
+            await once(socket, 'close');
+            expect(raw).toMatch(/^HTTP\/1\.1 400/);
+
+            const health = await fetch(`http://127.0.0.1:${String(port)}/health`);
+            expect(health.status).toBe(200);
+        } finally {
+            await closeHttpServer(server);
+        }
+    });
+
+    it('cuts connections that are still busy after the shutdown deadline', async () => {
+        const server = startHttpServer({
+            port: 0,
+            routes: [{ method: 'GET', path: '/slow', handle: () => new Promise(() => undefined) }],
+        });
+        await once(server, 'listening');
+        const { port } = server.address() as AddressInfo;
+        const pending = fetch(`http://127.0.0.1:${String(port)}/slow`).catch(() => 'cut');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        await closeHttpServer(server, { forceAfterMs: 20 });
+
+        expect(await pending).toBe('cut');
+    });
+
+    it('answers 404 for unknown routes', async () => {
         const server = startHttpServer({ port: 0 });
         await once(server, 'listening');
         const { port } = server.address() as AddressInfo;
@@ -39,7 +98,7 @@ describe('health server', () => {
         }
     });
 
-    it('serve rotas extras e responde 500 se uma delas falhar', async () => {
+    it('serves extra routes and answers 500 when one fails', async () => {
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const server = startHttpServer({
             port: 0,
@@ -69,7 +128,6 @@ describe('health server', () => {
             const wrongMethod = await fetch(`http://127.0.0.1:${port}/ok`, { method: 'POST' });
             expect(wrongMethod.status).toBe(404);
         } finally {
-            errorSpy.mockRestore();
             await closeHttpServer(server);
         }
     });

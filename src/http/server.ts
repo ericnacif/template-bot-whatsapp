@@ -1,16 +1,22 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { config } from '../config.ts';
+import { defaultConfig } from '../config.ts';
 import { logError, logInfo } from '../middlewares/logger.ts';
 
 export interface HealthStatus {
+    /** Whether the bot can serve messages: channel connected and, if used, Redis reachable. */
     ready: boolean;
-    /** Canal de mensagens em uso (ex.: `wwebjs`, `cloud`). */
+    /** Messaging channel in use (e.g. `wwebjs`, `cloud`). */
     provider?: string;
+    /** Whether the messaging channel itself is connected; defaults to `ready`. */
+    channelReady?: boolean;
+    /** Redis state, when the bot uses it. */
+    redis?: 'connected' | 'disconnected';
+    /** Messages waiting or being processed, across all contacts. */
     queueSize?: number;
 }
 
-/** Rota extra servida pelo mesmo servidor HTTP (ex.: o webhook da Cloud API). */
+/** Extra route served by the same HTTP server (e.g. the Cloud API webhook). */
 export interface HttpRoute {
     method: 'GET' | 'POST';
     path: string;
@@ -19,24 +25,34 @@ export interface HttpRoute {
 
 export interface HttpServerOptions {
     port?: number;
+    /** Interface to listen on; `::` for IPv6 (dual-stack where the OS allows). */
+    host?: string;
     getStatus?: () => HealthStatus;
     routes?: readonly HttpRoute[];
 }
 
 /**
- * Servidor HTTP do bot.
+ * The bot's HTTP server.
  *
- * - `/health` responde se o processo está vivo (liveness).
- * - `/ready` responde se o canal de mensagens está conectado (readiness).
- * - Rotas extras vêm do provider, como o webhook da Cloud API.
+ * - `/health` answers whether the process is alive (liveness).
+ * - `/ready` answers whether the bot can serve messages (readiness): the messaging channel is
+ *   connected and, when used, Redis is reachable.
+ * - Extra routes come from the caller: the provider's (such as the Cloud API webhook) and the
+ *   bot's (`/metrics` and the admin API).
  */
 export function startHttpServer({
-    port = config.http.port,
+    port = defaultConfig.http.port,
+    host = defaultConfig.http.host,
     getStatus = () => ({ ready: false }),
     routes = [],
 }: HttpServerOptions = {}): http.Server {
     const server = http.createServer((request, response) => {
-        const { pathname } = new URL(request.url ?? '/', 'http://localhost');
+        const url = requestUrl(request);
+        if (!url) {
+            sendJson(response, 400, { status: 'bad_request' });
+            return;
+        }
+        const { pathname } = url;
         const route = routes.find(
             (item) => item.path === pathname && item.method === request.method,
         );
@@ -57,7 +73,8 @@ export function startHttpServer({
             sendJson(response, status.ready ? 200 : 503, {
                 status: status.ready ? 'ready' : 'not_ready',
                 provider: status.provider,
-                whatsapp: status.ready ? 'connected' : 'disconnected',
+                whatsapp: (status.channelReady ?? status.ready) ? 'connected' : 'disconnected',
+                ...(status.redis ? { redis: status.redis } : {}),
                 queueSize: status.queueSize ?? 0,
             });
         } else {
@@ -66,7 +83,7 @@ export function startHttpServer({
     });
 
     server.on('error', (error) => logError('http_server_failed', { error: error.message }));
-    server.listen(port, '0.0.0.0', () => {
+    server.listen(port, host, () => {
         const { port: boundPort } = server.address() as AddressInfo;
         logInfo('http_server_ready', {
             port: boundPort,
@@ -75,6 +92,18 @@ export function startHttpServer({
     });
 
     return server;
+}
+
+/**
+ * The request target as a URL, or `undefined` when it cannot be parsed. Node accepts targets
+ * such as `http://[bad` that make `new URL` throw, and a throw here would crash the process.
+ */
+export function requestUrl(request: http.IncomingMessage): URL | undefined {
+    try {
+        return new URL(request.url ?? '/', 'http://localhost');
+    } catch {
+        return undefined;
+    }
 }
 
 export function sendJson(response: http.ServerResponse, statusCode: number, body: unknown): void {
@@ -87,7 +116,7 @@ export function sendText(response: http.ServerResponse, statusCode: number, body
     response.end(body);
 }
 
-/** Lê o corpo cru da requisição, recusando corpos maiores que `limitBytes`. */
+/** Reads the raw request body, refusing bodies larger than `limitBytes`. */
 export async function readBody(request: http.IncomingMessage, limitBytes: number): Promise<Buffer> {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -102,14 +131,30 @@ export async function readBody(request: http.IncomingMessage, limitBytes: number
 
 export class PayloadTooLargeError extends Error {
     constructor(limitBytes: number) {
-        super(`O corpo da requisição passou de ${limitBytes} bytes.`);
+        super(`The request body exceeded ${limitBytes} bytes.`);
         this.name = 'PayloadTooLargeError';
     }
 }
 
-export function closeHttpServer(server: http.Server | null): Promise<void> {
-    if (!server) return Promise.resolve();
+/**
+ * Stops accepting connections and resolves once open requests finish. Connections still busy
+ * after `forceAfterMs` are cut, so a slow client cannot hold the shutdown.
+ */
+export function closeHttpServer(
+    server: http.Server | null,
+    { forceAfterMs = 5000 }: { forceAfterMs?: number } = {},
+): Promise<void> {
+    if (!server?.listening) return Promise.resolve();
     return new Promise((resolve, reject) => {
-        server.close((error) => (error ? reject(error) : resolve()));
+        const force = setTimeout(() => {
+            server.closeAllConnections();
+        }, forceAfterMs);
+        force.unref();
+        server.close((error) => {
+            clearTimeout(force);
+            if (error) reject(error);
+            else resolve();
+        });
+        server.closeIdleConnections();
     });
 }
