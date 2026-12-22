@@ -73,7 +73,12 @@ async function answerWithAi(
 
     let answer: string;
     try {
-        answer = await ai.reply({ instructions: node.instructions, question });
+        answer = await ai.reply({
+            instructions: node.instructions,
+            question,
+            // Only suggested when typing it really leads to a person.
+            handoffKeywords: context.flow.handoff?.node ? context.flow.handoff.keywords : [],
+        });
     } catch (error) {
         logWarn('ai_reply_failed', { provider: ai.name, error: errorMessage(error) });
         return skipAi(node, context);

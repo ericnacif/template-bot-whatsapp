@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { InMemorySessionStore as Sessions } from '../src/utils/sessionStore.ts';
 import { loadFlow } from '../src/config/flowLoader.ts';
 import { createRouter } from '../src/flows/router.ts';
 import { MemoryLeadStore } from '../src/utils/leadStore.ts';
@@ -29,5 +30,21 @@ describe('createRouter', () => {
         const message = makeMessage('oi', '5511222220003@c.us');
         await handleMessage(message);
         expect(message.reply).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves commands to the flow while a person is attending the contact', async () => {
+        const sessions = new Sessions();
+        const contact = '5511222220004@c.us';
+        await sessions.set(contact, { step: 'human_handoff', handoffUntil: Date.now() + 60_000 });
+        const router = createRouter({
+            flow: loadFlow('config/flows/default.json'),
+            sessions,
+            leads: new MemoryLeadStore(),
+        });
+
+        const message = makeMessage('ping', contact);
+        await router(message);
+
+        expect(message.reply).not.toHaveBeenCalled();
     });
 });

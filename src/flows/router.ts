@@ -8,15 +8,22 @@ export type MessageRouter = (message: IncomingMessage) => Promise<unknown>;
 
 /**
  * Central router: logs the message, looks for a keyword command and, when
- * there is none, hands the message to the active flow.
+ * there is none, hands the message to the active flow. While a person is
+ * attending the contact, commands are left to the flow, which stays quiet.
  */
 export function createRouter(dependencies: FlowDependencies): MessageRouter {
-    return (message) => {
+    const now = dependencies.now ?? (() => Date.now());
+    return async (message) => {
         logMessage(message);
 
         const command = resolveCommand(message.body.trim().toLowerCase());
-        if (command) return command(message);
+        if (command && !(await inHandoff(message.from))) return command(message);
 
         return configurableFlow(message, dependencies);
     };
+
+    async function inHandoff(contactId: string): Promise<boolean> {
+        const session = await dependencies.sessions.get(contactId);
+        return session.step === 'human_handoff' && (session.handoffUntil ?? 0) > now();
+    }
 }

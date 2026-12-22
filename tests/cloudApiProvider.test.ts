@@ -14,6 +14,7 @@ import {
     extractMessages,
     interactiveMenuPayload,
     isValidSignature,
+    splitText,
     retryAfterMs,
 } from '../src/messaging/cloudApiProvider.ts';
 import { InMemoryRateLimiter } from '../src/middlewares/rateLimiter.ts';
@@ -501,6 +502,19 @@ describe('CloudApiProvider Graph API retries', () => {
         expect(delays[1]).toBeLessThanOrEqual(240);
     });
 
+    it('splits texts longer than Meta accepts into several messages', async () => {
+        const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => graphOk());
+        const { provider } = makeProvider(fetchMock);
+
+        await provider.sendText('5511999999999', `${'a'.repeat(4000)}\n\n${'b'.repeat(500)}`);
+
+        const bodies = fetchMock.mock.calls.map(
+            ([, init]) =>
+                (JSON.parse(init?.body as string) as { text: { body: string } }).text.body,
+        );
+        expect(bodies).toEqual(['a'.repeat(4000), 'b'.repeat(500)]);
+    });
+
     it('waits for the Retry-After Meta sends on 429', async () => {
         const fetchMock = vi
             .fn<typeof fetch>()
@@ -632,5 +646,24 @@ describe('retryAfterMs', () => {
         expect(retryAfterMs('', now)).toBeUndefined();
         expect(retryAfterMs('-1', now)).toBeUndefined();
         expect(retryAfterMs('soon', now)).toBeUndefined();
+    });
+});
+
+describe('splitText', () => {
+    it('keeps short texts whole', () => {
+        expect(splitText('oi', 10)).toEqual(['oi']);
+        expect(splitText('', 10)).toEqual(['']);
+    });
+
+    it('prefers line and word breaks and never passes the limit', () => {
+        const text = `${'a'.repeat(6)}\n${'b'.repeat(6)} ${'c'.repeat(3)}`;
+        const parts = splitText(text, 10);
+        expect(parts).toEqual(['aaaaaa', 'bbbbbb ccc']);
+        expect(splitText('x'.repeat(9) + '😀', 10)).toEqual(['x'.repeat(9), '😀']);
+        expect(splitText('x'.repeat(25), 10)).toEqual([
+            'x'.repeat(10),
+            'x'.repeat(10),
+            'x'.repeat(5),
+        ]);
     });
 });

@@ -3,12 +3,21 @@ import type { AiProvider, AiReplyRequest } from './provider.ts';
 import { AiUnavailableError } from './provider.ts';
 
 /** Fixed rules, added to the instructions of each node. The bot answers customers in Brazilian Portuguese. */
-const CHANNEL_RULES = [
-    'Você responde clientes pelo WhatsApp, em português do Brasil.',
-    'Seja breve: no máximo 3 parágrafos curtos, sem títulos nem tabelas. Use *negrito* do WhatsApp só se ajudar.',
-    'Responda apenas com base nas instruções abaixo. Se não souber, diga que um atendente pode ajudar e sugira digitar "atendente".',
-    'Nunca invente preços, datas, disponibilidade ou políticas que não estejam nas instruções.',
-].join('\n');
+function channelRules(handoffKeywords: readonly string[] = []): string {
+    const [keyword] = handoffKeywords;
+    const unknown = keyword
+        ? `Se não souber, diga que um atendente pode ajudar e sugira digitar "${keyword}".`
+        : 'Se não souber, diga que não tem essa informação e sugira procurar a equipe.';
+    return [
+        'Você responde clientes pelo WhatsApp, em português do Brasil.',
+        'Seja breve: no máximo 3 parágrafos curtos, sem títulos nem tabelas. Use *negrito* do WhatsApp só se ajudar.',
+        `Responda apenas com base nas instruções abaixo. ${unknown}`,
+        'Nunca invente preços, datas, disponibilidade ou políticas que não estejam nas instruções.',
+    ].join('\n');
+}
+
+/** Enough for three short paragraphs; a longer answer is cut and marked as such. */
+const MAX_TOKENS = 800;
 
 export interface ClaudeProviderOptions {
     apiKey: string;
@@ -34,19 +43,19 @@ export class ClaudeAiProvider implements AiProvider {
         this.client = new Anthropic({ apiKey, timeout: timeoutMs, maxRetries: 1, fetch });
     }
 
-    async reply({ instructions, question }: AiReplyRequest): Promise<string> {
+    async reply({ instructions, question, handoffKeywords }: AiReplyRequest): Promise<string> {
         let response: Anthropic.Beta.BetaMessage;
         try {
             response = await this.client.beta.messages.create({
                 model: this.model,
-                max_tokens: 2048,
+                max_tokens: MAX_TOKENS,
                 // Short customer service answers: little reasoning, less waiting and lower cost.
                 output_config: { effort: 'low' },
                 // If the model refuses on policy grounds, the API retries on a fallback model.
                 betas: ['server-side-fallback-2026-07-01'],
                 fallbacks: 'default',
                 system: [
-                    { type: 'text', text: CHANNEL_RULES },
+                    { type: 'text', text: channelRules(handoffKeywords) },
                     { type: 'text', text: instructions },
                 ],
                 messages: [{ role: 'user', content: question }],

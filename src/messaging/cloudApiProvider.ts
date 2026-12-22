@@ -247,6 +247,32 @@ export function extractMessages(payload: unknown, phoneNumberId?: string): Cloud
         .filter((message) => message !== undefined);
 }
 
+/** Meta rejects text messages longer than this. */
+export const MAX_TEXT_LENGTH = 4096;
+
+/**
+ * Splits a text into parts of at most `limit` characters, preferring paragraph, line and word
+ * breaks, so a long answer arrives as several messages instead of being rejected.
+ */
+export function splitText(text: string, limit: number): string[] {
+    const parts: string[] = [];
+    let rest = text;
+    while (rest.length > limit) {
+        const window = rest.slice(0, limit);
+        let cut = window.lastIndexOf('\n');
+        if (cut < limit / 2) cut = window.lastIndexOf(' ');
+        if (cut < limit / 2) {
+            cut = limit;
+            // Never split an emoji (a surrogate pair) in half.
+            if (/[\uD800-\uDBFF]/.test(window.charAt(cut - 1))) cut -= 1;
+        }
+        parts.push(rest.slice(0, cut).trimEnd());
+        rest = rest.slice(cut).trimStart();
+    }
+    if (rest !== '' || parts.length === 0) parts.push(rest);
+    return parts;
+}
+
 /**
  * Adapter for the WhatsApp Cloud API (Meta's official API).
  *
@@ -317,15 +343,17 @@ export class CloudApiProvider implements MessagingProvider {
         }
     }
 
-    /** Sends a text to the contact through the Graph API. */
+    /** Sends a text to the contact through the Graph API, split when it passes Meta's limit. */
     async sendText(to: string, body: string): Promise<void> {
-        await this.postMessage({
-            messaging_product: 'whatsapp',
-            recipient_type: 'individual',
-            to,
-            type: 'text',
-            text: { preview_url: false, body },
-        });
+        for (const part of splitText(body, MAX_TEXT_LENGTH)) {
+            await this.postMessage({
+                messaging_product: 'whatsapp',
+                recipient_type: 'individual',
+                to,
+                type: 'text',
+                text: { preview_url: false, body: part },
+            });
+        }
     }
 
     /**

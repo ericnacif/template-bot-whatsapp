@@ -78,7 +78,7 @@ describe('node ai_reply', () => {
         ]);
         expect(await send('E o check-out?', { flow, ai })).toEqual(['O check-in é às 14h.']);
 
-        expect(ai.requests).toEqual([
+        expect(ai.requests).toMatchObject([
             { instructions: INSTRUCTIONS, question: 'Que horas é o check-in?' },
             { instructions: INSTRUCTIONS, question: 'E o check-out?' },
         ]);
@@ -202,6 +202,16 @@ describe('ClaudeAiProvider', () => {
             messages: [{ role: 'user', content: 'Que horas é o check-in?' }],
         });
         expect(JSON.stringify(bodies[0]?.system)).toContain('Pousada Serra Verde');
+        expect(bodies[0]).toMatchObject({ max_tokens: 800 });
+        expect(JSON.stringify(bodies[0]?.system)).not.toContain('atendente');
+    });
+
+    it("suggests the flow's own handoff keyword", async () => {
+        const { ai, bodies } = provider(() => message([{ type: 'text', text: 'ok' }]));
+
+        await ai.reply({ instructions: INSTRUCTIONS, question: 'oi', handoffKeywords: ['humano'] });
+
+        expect(JSON.stringify(bodies[0]?.system)).toContain('digitar \\"humano\\"');
     });
 
     it('treats refusals, empty answers and API errors as AI unavailable', async () => {

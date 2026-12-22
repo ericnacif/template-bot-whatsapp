@@ -8,6 +8,8 @@ export interface AiReplyRequest {
     instructions: string;
     /** Text sent by the contact. */
     question: string;
+    /** Words that take the contact to a person, so the model can suggest the right one. */
+    handoffKeywords?: readonly string[];
 }
 
 export interface AiProvider {
