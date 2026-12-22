@@ -26,7 +26,7 @@ import { createSessionStore } from './utils/sessionStore.ts';
 
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 /** How long `stop()` waits for messages already in the queue before closing the stores. */
-const DEFAULT_DRAIN_TIMEOUT_MS = 8000;
+export const DEFAULT_DRAIN_TIMEOUT_MS = 8000;
 
 /** Everything is optional: whatever is not given is built from the configuration. */
 export interface BotDependencies {

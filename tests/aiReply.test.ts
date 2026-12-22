@@ -86,6 +86,18 @@ describe('node ai_reply', () => {
         expect((await sessions.get(user)).step).toBe('faq');
     });
 
+    it('without next, renews the session after each answer so the conversation stays open', async () => {
+        const ai = new FakeAi(async () => 'Sim.');
+        const flow = buildFlow();
+        await send('oi', { flow, ai });
+        await send('1', { flow, ai });
+        const set = vi.spyOn(sessions, 'set');
+
+        await send('Tem wi-fi?', { flow, ai });
+
+        expect(set).toHaveBeenCalledWith(user, expect.objectContaining({ step: 'faq' }));
+    });
+
     it('with next, answers once and moves on', async () => {
         const ai = new FakeAi(async () => 'Aceitamos pets pequenos.');
         const flow = buildFlow({ next: 'after' });

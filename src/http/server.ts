@@ -195,13 +195,16 @@ export class PayloadTooLargeError extends Error {
     }
 }
 
+/** Connections still busy this long after shutdown starts are cut (README). */
+export const FORCE_CLOSE_AFTER_MS = 5000;
+
 /**
  * Stops accepting connections and resolves once open requests finish. Connections still busy
  * after `forceAfterMs` are cut, so a slow client cannot hold the shutdown.
  */
 export function closeHttpServer(
     server: http.Server | null,
-    { forceAfterMs = 5000 }: { forceAfterMs?: number } = {},
+    { forceAfterMs = FORCE_CLOSE_AFTER_MS }: { forceAfterMs?: number } = {},
 ): Promise<void> {
     if (!server?.listening) return Promise.resolve();
     return new Promise((resolve, reject) => {

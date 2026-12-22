@@ -303,6 +303,12 @@ describe('validateFlow — answers and handoff', () => {
         expect(() => validateFlow(clash)).toThrow('options "sim" and "Sim" are the same answer');
     });
 
+    it('refuses unknown handoff keys, such as a misspelled duration', () => {
+        expect(() =>
+            validateFlow({ ...base, handoff: { node: 'human', durationMinute: 30 } }),
+        ).toThrow('unknown key "durationMinute"');
+    });
+
     it('requires handoff.node to be a handoff node', () => {
         expect(() =>
             validateFlow({ ...base, handoff: { node: 'menu', keywords: ['atendente'] } }),
