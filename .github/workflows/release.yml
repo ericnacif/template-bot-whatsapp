@@ -1,8 +1,12 @@
 name: Publish image
 
-# Publishes the image to GitHub Container Registry on every release, after a Trivy scan.
-# Third-party actions are pinned to a commit: a moved tag cannot change what runs here.
-# `workflow_dispatch` republishes a version without cutting another release.
+# Publishes the image to GitHub Container Registry on every release. Nothing is pushed unless
+# the CI checks pass on the released commit and both architectures pass a Trivy scan and the
+# simulator smoke test. Actions are pinned to a commit: a moved tag cannot change what runs here.
+#
+# `workflow_dispatch` republishes a version without cutting another release. Run it from a
+# version tag (v3.0.0 → 3.0.0, 3.0, 3) or from main (→ main and sha-<short>); other refs are
+# refused, so a feature branch can never overwrite a published tag.
 on:
     release:
         types: [published]
@@ -15,12 +19,23 @@ concurrency:
     group: publish-image-${{ github.ref }}
     cancel-in-progress: false
 
-env:
-    IMAGE: ghcr.io/${{ github.repository }}
-
 jobs:
+    checks:
+        if: >-
+            github.event_name == 'release' ||
+            github.ref == 'refs/heads/main' ||
+            startsWith(github.ref, 'refs/tags/v')
+        uses: ./.github/workflows/ci.yml
+        # A called workflow may not ask for more than its caller grants, and ci.yml's
+        # coverage-badge job declares contents: write. That job only runs on pushes to main,
+        # so here it is skipped and nothing writes to the repository.
+        permissions:
+            contents: write
+
     image:
+        needs: checks
         runs-on: ubuntu-latest
+        timeout-minutes: 60
         permissions:
             contents: read
             packages: write
@@ -29,7 +44,13 @@ jobs:
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # Registry paths must be lowercase; the repository owner may not be.
+            - name: Image name
+              run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
             - name: Set up QEMU
               uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -44,12 +65,15 @@ jobs:
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
 
-            # v2.1.0 → 2.1.0, 2.1, 2 and latest. A manual run on main → main and sha-<short>.
+            # v2.1.0 → 2.1.0, 2.1, 2 and latest. main → main and sha-<short>. `latest` only
+            # moves on a stable release, never on a pre-release or a manual run from main.
             - name: Image metadata
               id: meta
               uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
               with:
                   images: ${{ env.IMAGE }}
+                  flavor: |
+                      latest=${{ github.event_name == 'release' && !github.event.release.prerelease }}
                   tags: |
                       type=semver,pattern={{version}}
                       type=semver,pattern={{major}}.{{minor}}
@@ -61,27 +85,59 @@ jobs:
                       org.opencontainers.image.description=WhatsApp bot in TypeScript with declarative JSON flows, lead capture and human handoff
                       org.opencontainers.image.licenses=MIT
 
-            # Same gate as CI, on this build: nothing is pushed if the image has fixable
-            # critical or high CVEs. Chromium and Debian packages are fetched again at release
-            # time, so the CI scan of the PR is not enough.
-            - name: Build for scanning
+            # Each architecture is built once, without cache for the runtime stage, so Chromium
+            # and the Debian packages are today's. The push below reuses exactly these layers
+            # from the cache, so what is scanned and tested is what gets published.
+            - name: Build amd64 for scanning
               uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
                   context: .
                   platforms: linux/amd64
                   load: true
-                  tags: template-bot-whatsapp:scan
-                  cache-from: type=gha
+                  tags: template-bot-whatsapp:amd64
+                  no-cache-filters: runtime
+                  cache-from: type=gha,scope=release-amd64
+                  cache-to: type=gha,mode=max,scope=release-amd64
 
-            - name: Scan the image with Trivy
+            - name: Build arm64 for scanning
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+              with:
+                  context: .
+                  platforms: linux/arm64
+                  load: true
+                  tags: template-bot-whatsapp:arm64
+                  no-cache-filters: runtime
+                  cache-from: type=gha,scope=release-arm64
+                  cache-to: type=gha,mode=max,scope=release-arm64
+
+            - name: Scan amd64 with Trivy
               uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
               with:
-                  image-ref: template-bot-whatsapp:scan
+                  image-ref: template-bot-whatsapp:amd64
                   severity: CRITICAL,HIGH
                   ignore-unfixed: true
                   exit-code: '1'
 
-            - name: Build and push
+            - name: Scan arm64 with Trivy
+              uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+              env:
+                  TRIVY_PLATFORM: linux/arm64
+              with:
+                  image-ref: template-bot-whatsapp:arm64
+                  severity: CRITICAL,HIGH
+                  ignore-unfixed: true
+                  exit-code: '1'
+
+            - name: Smoke test both architectures before pushing
+              run: |
+                  for arch in amd64 arm64; do
+                      printf 'oi\n/sair\n' \
+                          | docker run -i --rm --platform "linux/$arch" "template-bot-whatsapp:$arch" demo \
+                          | tee "simulate-$arch.log"
+                      grep -q 'Pousada Serra Verde' "simulate-$arch.log"
+                  done
+
+            - name: Push
               id: build
               uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
@@ -91,13 +147,14 @@ jobs:
                   tags: ${{ steps.meta.outputs.tags }}
                   labels: ${{ steps.meta.outputs.labels }}
                   annotations: ${{ steps.meta.outputs.annotations }}
-                  cache-from: type=gha
-                  cache-to: type=gha,mode=max
+                  cache-from: |
+                      type=gha,scope=release-amd64
+                      type=gha,scope=release-arm64
                   provenance: mode=max
                   sbom: true
 
             - name: Attest build provenance
-              uses: actions/attest-build-provenance@v4
+              uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
               with:
                   subject-name: ${{ env.IMAGE }}
                   subject-digest: ${{ steps.build.outputs.digest }}

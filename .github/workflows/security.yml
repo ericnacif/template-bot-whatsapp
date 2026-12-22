@@ -16,7 +16,7 @@ concurrency:
     group: security-${{ github.ref }}-${{ github.event_name }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Third-party actions are pinned to a commit: a moved tag cannot change what runs here.
+# Actions are pinned to a commit: a moved tag cannot change what runs here.
 jobs:
     codeql:
         name: CodeQL
@@ -24,9 +24,12 @@ jobs:
         permissions:
             contents: read
             security-events: write
+        timeout-minutes: 20
         steps:
             - name: Checkout
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
 
             - name: Initialize CodeQL
               uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
@@ -45,14 +48,48 @@ jobs:
     secrets:
         name: Secret scan
         runs-on: ubuntu-latest
+        timeout-minutes: 10
         steps:
             - name: Checkout the full history
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   fetch-depth: 0
+                  persist-credentials: false
 
             - name: Gitleaks
               uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   GITLEAKS_ENABLE_COMMENTS: false
+
+    # Weekly, without a code change: new advisories against the production dependencies and the
+    # published image. A failure here means a dependency update or a rebuilt image is due.
+    scheduled-audit:
+        name: Weekly audit
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Setup Node.js
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .nvmrc
+
+            - name: Audit production dependencies
+              run: npm audit --omit=dev
+
+            - name: Image name
+              run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:latest" >> "$GITHUB_ENV"
+
+            - name: Scan the published image with Trivy
+              uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+              with:
+                  image-ref: ${{ env.IMAGE }}
+                  severity: CRITICAL,HIGH
+                  ignore-unfixed: true
+                  exit-code: '1'

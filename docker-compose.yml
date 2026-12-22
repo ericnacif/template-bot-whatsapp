@@ -18,6 +18,16 @@ services:
             - '127.0.0.1:3000:3000'
         # Time to finish the messages in the queue on shutdown (the bot waits up to 8 s).
         stop_grace_period: 20s
+        # Least privilege: no Linux capabilities and no privilege escalation. Chromium runs
+        # with --no-sandbox, so it needs none. The limits keep a runaway browser in check.
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges:true
+        mem_limit: 1g
+        pids_limit: 512
+        # Chromium uses /dev/shm for rendering; Docker's default 64 MB makes tabs crash.
+        shm_size: 256m
         volumes:
             - whatsapp_auth:/app/.wwebjs_auth
             - bot_data:/app/data
@@ -28,7 +38,7 @@ services:
                 condition: service_healthy
 
     redis:
-        image: redis:7-alpine
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         restart: unless-stopped
         command: redis-server --appendonly yes
         volumes:
@@ -41,7 +51,7 @@ services:
 
     # Leads. The table is created by the migrations when the bot starts.
     postgres:
-        image: postgres:18-alpine
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         restart: unless-stopped
         environment:
             POSTGRES_USER: bot
