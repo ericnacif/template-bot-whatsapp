@@ -4,16 +4,7 @@ All notable changes to this project are documented in this file. The format foll
 
 Versions without a link were built in sequence and published together with the next tagged release, so they have no tag of their own.
 
-## [3.0.0] - 2026-12-21
-
-### Breaking
-
-- Inside the Docker image, `npm run simulate:pousada` became `demo` and `npm run simulate` became `simulate` (the runtime image no longer ships npm), e.g. `docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp demo`.
-- Modules no longer import a `config` singleton: `loadConfig(env)` builds the configuration in the composition root and `createBot`, `createProvider`, `createSessionStore` and `createLeadStore` receive it as an argument.
-- `RateLimiter` is an interface with `consume(userId)`, which resolves to `allowed`, `limited` or `still_limited`; the in-memory class is now `InMemoryRateLimiter`.
-- `RedisSessionStore` takes `{ connection }` (a shared client) or `{ url }`, plus `ttlMs`.
-- `MIN_TOKEN_LENGTH` moved from `http/adminApi.ts` to `http/bearerAuth.ts`.
-- Messages the bot cannot read, which used to be ignored, now get a reply (see below).
+## [3.0.0] - 2026-12-22
 
 ### Added
 
@@ -25,6 +16,33 @@ Versions without a link were built in sequence and published together with the n
 - `METRICS_TOKEN` (optional, 24+ characters) makes `/metrics` require a bearer token.
 - JSON Schema for flows (`schemas/flow.schema.json`), referenced by every bundled flow through `$schema`, for autocompletion and validation in the editor. A test keeps it in step with the loader.
 - `/ready` also reports Redis, and is not ready while Redis is unreachable.
+- `REDIS_KEY_PREFIX` prefixes every Redis key, so several bots can share one Redis.
+- With Redis, a per-contact lock (`SET NX PX`, released only by its owner) keeps two instances from processing the same contact at once; it fails open.
+- `HTTP_HOST` picks the interface of the HTTP server.
+- Validators `max:<n>` and `future_date_br`; the guesthouse uses them for guests and the check-in date.
+- Cloud API texts above 4096 characters are split into several messages; failed deliveries are logged with Meta's error code.
+- The loader and the JSON Schema refuse unknown keys, the reserved node id `idle` (and `human_handoff` outside a handoff node), lead fields the bot sets itself and handoff keywords without a node.
+- The release runs the full CI, scans and smoke-tests amd64 and arm64 before pushing, and a weekly job audits production dependencies and rescans the published image.
+- Tests: the admin panel script runs in a DOM, the shutdown sequence (now `src/lifecycle.ts`) is covered, and a contract suite runs against both session stores.
+
+### Changed
+
+- **Breaking:** Inside the Docker image, `npm run simulate:pousada` became `demo` and `npm run simulate` became `simulate` (the runtime image no longer ships npm), e.g. `docker run -it --rm ghcr.io/ericnacif/template-bot-whatsapp demo`.
+- **Breaking:** Modules no longer import a `config` singleton: `loadConfig(env)` builds the configuration in the composition root and `createBot`, `createProvider`, `createSessionStore` and `createLeadStore` receive it as an argument.
+- **Breaking:** `RateLimiter` is an interface with `consume(userId)`, which resolves to `allowed`, `limited` or `still_limited`; the in-memory class is now `InMemoryRateLimiter`.
+- **Breaking:** `RedisSessionStore` takes `{ connection }` (a shared client) or `{ url }`, plus `ttlMs`.
+- **Breaking:** `MIN_TOKEN_LENGTH` moved from `http/adminApi.ts` to `http/bearerAuth.ts`.
+- **Breaking:** Messages the bot cannot read, which used to be ignored, now get a reply (see below).
+- **Breaking:** integration tests read `TEST_REDIS_URL` and `TEST_DATABASE_URL` instead of `REDIS_URL` and `DATABASE_URL`, the database name must contain `test`, and CI fails instead of skipping when they are missing.
+- **Breaking:** `positive_integer` accepts up to 9999 (it stopped at 50) and `non_empty` accepts a single character.
+- Code comments, error messages, metric descriptions, configuration files and this changelog are in English. Conversation texts (flows, bot messages, the admin panel) stay in Brazilian Portuguese.
+- The coverage badge is published by CI from `main` instead of being typed into the README. Coverage now counts the database drivers, with thresholds close to the measured values.
+- The improvement plan became a public roadmap (`docs/PLANO-DE-MELHORIAS.md`).
+- Default texts quote the flow's first trigger word instead of a fixed `oi`/`menu`, and an invalid input gets its own message.
+- The AI suggests the flow's own handoff keyword (or none) and answers in at most 800 tokens.
+- `queueSize` in `/ready` counts messages, not contacts.
+- The image runs `tini` as PID 1 and a numeric user (1000:1000); Compose drops all capabilities and limits memory, processes and `/dev/shm`. Base and service images are pinned by digest, and every action by commit.
+- The demo GIF, video and still are drawn from the simulator's real output.
 
 ### Fixed
 
@@ -34,6 +52,21 @@ Versions without a link were built in sequence and published together with the n
 - Typing a property name such as `constructor` at a menu is an invalid option, not an error.
 - The loader rejects repeated or padded option labels and blank menu messages, which Meta would refuse.
 - `HTTP_PORT` ignores a leftover `HEALTH_PORT` and rejects ports above 65535. The image healthcheck follows `HTTP_PORT`.
+- A request with an invalid target (`GET http://[`) answered with a crash; it now gets 400.
+- `message` and `save_lead` nodes with `next` showed nothing; they now show the next node, and a chain of more than 10 nodes is stopped as a loop.
+- The Cloud API answered messages sent to other numbers of the same Meta app.
+- whatsapp-web.js stored its web cache outside the volume of the `node` user and could hang after the QR code; it now caches under `.wwebjs_auth`, and closes the old browser before reconnecting.
+- Blocked attempts no longer extend the rate limit window, so a contact who keeps typing gets out of it.
+- A handoff longer than `SESSION_TTL_MINUTES` was cut short in Redis; corrupt stored sessions now start over instead of failing until they expire.
+- Commands such as `ping` no longer answer during a human handoff.
+- Shutdown waits for messages accepted but not yet queued, cuts slow HTTP connections after 5 seconds, has a 15-second deadline and exits with 1 on failure; a port that cannot be opened exits with 1.
+- The Postgres pool has connection, query and idle timeouts; a failed `ROLLBACK` no longer hides the migration error.
+- The menu falls back to text only when Meta refuses its format, not on auth errors or outside the 24-hour window.
+- whatsapp-web.js drops system events and flags unknown types (albums, video notes); the Cloud API `request_welcome` event gets no reply.
+- A broken line in the NDJSON lead file no longer breaks the panel, and the file is streamed.
+- The simulator never writes to the real lead store.
+- The panel shows `@lid` contacts as private ids and sizes the handoff bar on the flow's duration.
+- The Bearer scheme is read case-insensitively.
 
 ### Security
 
@@ -42,12 +75,6 @@ Versions without a link were built in sequence and published together with the n
 - The runtime image no longer ships npm or corepack, which the bot never uses and whose bundled `tar` carried high CVEs.
 - `ADMIN_API_TOKEN` and `METRICS_TOKEN` are compared byte for byte in constant time, with no hash in between.
 - Docker Compose publishes the bot's port on `127.0.0.1` only.
-
-### Changed
-
-- Code comments, error messages, metric descriptions, configuration files and this changelog are in English. Conversation texts (flows, bot messages, the admin panel) stay in Brazilian Portuguese.
-- The coverage badge is published by CI from `main` instead of being typed into the README. Coverage now counts the database drivers, with thresholds close to the measured values.
-- The improvement plan became a public roadmap (`docs/PLANO-DE-MELHORIAS.md`).
 
 ## [2.5.0] - 2026-12-21
 

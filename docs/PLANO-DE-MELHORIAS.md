@@ -34,10 +34,11 @@ O que já foi entregue, as decisões por trás de cada etapa e o que vem depois.
 - **Configuração injetável.** `loadConfig(env)` é uma função pura e só o ponto de montagem lê o ambiente.
 - **JSON Schema dos fluxos.** `schemas/flow.schema.json`, referenciado pelos fluxos com `$schema`, com autocompletar no editor; um teste mantém o schema alinhado ao carregador.
 - **Cloud API resiliente.** Timeout e retry com backoff exponencial (respeitando o `Retry-After`) na Graph API; deduplicação de webhooks no Redis; 503 antes de subir e no desligamento, para a Meta reenviar.
-- **Várias instâncias.** Com Redis, sessões, deduplicação e rate limit são compartilhados por um único cliente, que falha aberto quando o Redis cai. O desligamento termina as mensagens da fila antes de fechar os stores.
+- **Várias instâncias.** Com Redis, sessões, deduplicação, rate limit e uma trava por contato são compartilhados por um único cliente. Se o Redis cair, o bot segue atendendo em vez de travar (deduplicação, rate limit e trava deixam a mensagem passar). Prefixo de chaves para vários bots no mesmo Redis. O desligamento termina as mensagens já aceitas, com prazo, antes de fechar os stores.
 - **Menus interativos.** Botões de resposta e listas na Cloud API quando as opções têm `label`, com volta ao texto se a Meta recusar; mídia recebe um aviso em vez de silêncio nos dois canais.
 - **Segurança na CI.** `npm audit` de produção zerado e barrando qualquer alerta, CodeQL, Gitleaks e Trivy na imagem (também antes de cada release), que deixou de levar npm. Actions de terceiros fixadas por commit. Token opcional no `/metrics`.
 - **Consistência.** Código, comentários e documentação técnica em inglês; textos da conversa em português. Badge de cobertura publicado pela CI.
+- **Duas rodadas de revisão.** Agentes revisaram a pilha inteira duas vezes; a segunda rodada achou 87 pontos, todos tratados: travamentos por URL inválida, laços no fluxo, mensagens de outros números, handoff cortado pelo TTL, carregador mais estrito, release que só publica o que passou na CI e no scan das duas arquiteturas, contêiner endurecido, testes de integração isolados e demo gerada da saída real do simulador.
 
 ## Próximos passos
 

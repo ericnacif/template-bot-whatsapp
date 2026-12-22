@@ -2,7 +2,7 @@
 
 Thanks for taking the time to contribute. This guide covers how to set up the project, the conventions it follows and what a pull request needs before review.
 
-Issues and pull requests can be written in English or Portuguese. The code, comments, commit messages and technical docs are in English; the conversation texts (flows, bot messages, the admin panel) are in Brazilian Portuguese, because the bot serves Brazilian businesses.
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Issues and pull requests can be written in English or Portuguese. The code, comments, commit messages and technical docs are in English; the conversation texts (flows, bot messages, the admin panel) are in Brazilian Portuguese, because the bot serves Brazilian businesses.
 
 ## Set up
 

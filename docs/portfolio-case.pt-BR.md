@@ -51,7 +51,7 @@ Digite, em sequência: `oi`, `2`, um nome, uma data de entrada, uma data de saí
 
 ## Evidências técnicas
 
-Na versão 3.0.0 (medição de 21/12/2026), a suíte tem 183 testes em 26 arquivos, incluindo testes de integração com Redis e PostgreSQL reais, com 96,9% de cobertura de linhas, 95,4% de statements, 88,7% de branches e 94,5% de funções. A CI falha abaixo de 94/88/92/95 (statements, branches, funções, linhas), roda lint type-aware, typecheck, build e auditoria de produção, analisa o código com CodeQL, o histórico com Gitleaks e a imagem com Trivy, e sobe a imagem Docker para conferir o `/health` e rodar a demo.
+Na versão 3.0.0 (medição de 22/12/2026), a suíte tem 269 testes em 31 arquivos, incluindo testes de integração com Redis e PostgreSQL reais e o script do painel rodando num DOM, com 98,1% de cobertura de linhas, 96,5% de statements, 91,1% de branches e 95,4% de funções. A CI falha abaixo de 95/90/94/97 (statements, branches, funções, linhas), se recusa a rodar sem os bancos de teste, roda lint type-aware, typecheck, build e auditoria de produção, analisa o código com CodeQL, o histórico com Gitleaks e a imagem com Trivy, e sobe a imagem Docker para conferir o `/health` e rodar a demo.
 
 As decisões de arquitetura estão em [ADRs](adr/README.md): [TypeScript e união discriminada](adr/0001-typescript-and-discriminated-union-for-flows.md), [porta de mensageria com dois providers](adr/0002-messaging-port-with-two-providers.md), [leads no PostgreSQL com jsonb](adr/0003-postgres-leads-with-jsonb-and-sql-migrations.md) e [painel só de leitura](adr/0004-read-only-panel-without-conversation-history.md).
 
@@ -75,4 +75,4 @@ A versão 3.0 já traz imagem publicada para amd64 e arm64, métricas Prometheus
 
 ## Resumo para portfólio
 
-> Desenvolvi em TypeScript um bot de atendimento para WhatsApp que roda na Cloud API oficial da Meta ou no WhatsApp Web, atrás de uma porta de mensageria. Tem fluxos configuráveis por JSON validados e tipados, captura de leads, transferência para atendimento humano, sessões Redis, fila por contato, webhook com assinatura HMAC, observabilidade básica, Docker multi-stage e mais de 180 testes automatizados. Criei um case fictício de pousada e um simulador de terminal para demonstrar a jornada sem depender de um número conectado.
+> Desenvolvi em TypeScript um bot de atendimento para WhatsApp que roda na Cloud API oficial da Meta ou no WhatsApp Web, atrás de uma porta de mensageria. Tem fluxos configuráveis por JSON validados e tipados, captura de leads, transferência para atendimento humano, sessões Redis, fila por contato, webhook com assinatura HMAC, observabilidade básica, Docker multi-stage e mais de 260 testes automatizados. Criei um case fictício de pousada e um simulador de terminal para demonstrar a jornada sem depender de um número conectado.

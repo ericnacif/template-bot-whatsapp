@@ -14,15 +14,17 @@ Use **Report a vulnerability** in the repository's **Security** tab. Include the
 
 | Check       | Where                          | Fails on                                                                                |
 | ----------- | ------------------------------ | --------------------------------------------------------------------------------------- |
-| Check       | Where                          | Fails on                                                                                |
-| ----------- | ------------------------------ | --------------------------------------------------------------------------------------- |
 | `npm audit` | `ci.yml` › quality             | any advisory in production dependencies                                                 |
 | Trivy       | `ci.yml` › docker, release.yml | fixable high or critical CVEs in the image (OS packages, Chromium included)             |
 | CodeQL      | `security.yml`                 | `security-extended` findings in the TypeScript code                                     |
 | Gitleaks    | `security.yml`                 | secrets in the commits of a push or pull request, and in the whole history every Monday |
 | Dependabot  | `.github/dependabot.yml`       | opens update PRs for npm, Docker base images, Compose services and GitHub Actions       |
 
-The security workflow also runs every Monday, so new advisories show up on unchanged code, and can be started by hand for a full-history secret scan. The release workflow scans the image it is about to publish and pushes nothing if Trivy fails. Third-party actions are pinned to a commit in every workflow.
+The security workflow also runs every Monday, so new advisories show up on unchanged code: it repeats the production `npm audit` and scans the published `latest` image with Trivy. It can be started by hand for a full-history secret scan. The release workflow runs the full CI first, then builds, scans and smoke-tests both architectures (amd64 and arm64) and pushes nothing if any step fails. Every action, first-party ones included, is pinned to a commit, checkouts keep no credentials, and base and service images are pinned by digest.
+
+## Container hardening
+
+The image runs as UID 1000 (`node`), with `tini` as PID 1 so Chromium's helper processes are reaped. The Compose file drops every Linux capability, sets `no-new-privileges` and caps memory (1 GB) and processes (512) for the bot, and publishes port 3000 on localhost only.
 
 ## Dependencies
 

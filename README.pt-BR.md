@@ -41,17 +41,19 @@ npm ci
 npm run simulate:pousada
 ```
 
-- [Assistir ao vídeo de 32 segundos](docs/demo-pousada.mp4)
+- [Assistir ao vídeo de 33 segundos](docs/demo-pousada.mp4)
 - [Ler o case completo](docs/portfolio-case.pt-BR.md)
+
+O GIF, o vídeo e a imagem são desenhados a partir da saída real do simulador pelo [`scripts/generate-demo-assets.py`](scripts/generate-demo-assets.py), então sempre batem com o fluxo.
 
 ## Destaques
 
 - **Dois canais, um bot.** Uma porta `MessagingProvider` com adaptadores para a WhatsApp Cloud API (webhook assinado, Graph API com retry, botões e listas) e para o whatsapp-web.js (QR Code e reconexão com espera progressiva).
 - **Conversas como dados.** Os fluxos são JSON com JSON Schema publicado para autocompletar no editor, validados no carregamento e convertidos numa união discriminada tipada. Um fluxo quebrado falha na subida, não no meio de uma conversa.
 - **Seguro por padrão.** Fila ordenada por contato, rate limit, webhook com assinatura HMAC e logs anônimos que nunca trazem telefone, nem o texto das mensagens a menos que você ative. CodeQL, Gitleaks, Trivy e `npm audit` de produção limpo na CI.
-- **Escala horizontal.** Com Redis, sessões, deduplicação de webhooks e rate limit são compartilhados, então várias instâncias podem rodar atrás de um balanceador na Cloud API.
+- **Escala horizontal.** Com Redis, sessões, deduplicação de webhooks e rate limit são compartilhados, e uma trava por contato impede duas instâncias de processar o mesmo contato ao mesmo tempo. Várias instâncias podem rodar atrás de um balanceador na Cloud API.
 - **Operável.** `/health`, `/ready`, `/metrics` no formato Prometheus, painel protegido por token, desligamento que termina as mensagens em andamento e imagem multi-arquitetura sem npm, que a CI varre, sobe e testa.
-- **Testado.** Suítes Vitest sobre o pipeline do bot, os dois adaptadores de canal, o motor de fluxos, a camada HTTP e o adaptador de IA, mais testes de integração com Redis e PostgreSQL reais na CI, com limites de cobertura que barram o build.
+- **Testado.** Suítes Vitest sobre o pipeline do bot, os dois adaptadores de canal, o motor de fluxos, a camada HTTP, a página do painel e o adaptador de IA, mais testes de integração com Redis e PostgreSQL reais na CI, com limites de cobertura que barram o build.
 
 O projeto está na versão 3.0.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial, indicada só para testes e protótipos. A IA é opcional e fica desligada sem `ANTHROPIC_API_KEY`.
 
@@ -86,8 +88,9 @@ O `src/index.ts` é o ponto de montagem e o único módulo que lê o ambiente: m
 
 ```text
 src/
-    index.ts        Ponto de montagem: ambiente, canal, Redis, HTTP e desligamento
+    index.ts        Ponto de montagem: ambiente, canal, Redis e HTTP
     bot.ts          createBot(): filtro → rate limit → fila por contato → roteador
+    lifecycle.ts    Sequência de desligamento, com prazo
     config.ts       loadConfig(env): configuração tipada
     messaging/      Porta MessagingProvider, adaptadores Cloud API e whatsapp-web.js, deduplicação
     flows/          Roteador, motor de fluxos e o tipo do fluxo (união discriminada)
@@ -99,7 +102,7 @@ src/
     ai/             Porta AiProvider e adaptador Claude
     observability/  Métricas Prometheus
     middlewares/    Log estruturado e rate limit
-    utils/          Sessões, conexão Redis, filas, leads, validadores e templates
+    utils/          Sessões, conexão Redis, filas, trava por contato, leads, validadores e templates
 config/flows/       Fluxo padrão em JSON
 schemas/            JSON Schema dos fluxos
 examples/           Pousada (demo) e pousada-ia (dúvidas com ai_reply)
@@ -144,15 +147,18 @@ No PowerShell do Windows, use `Copy-Item .env.example .env`.
 | `SESSION_TTL_MINUTES`       | `30`                        | Tempo de vida da sessão de conversa                                      |
 | `SESSION_DRIVER`            | `memory`                    | `memory` ou `redis` (Redis guarda sessões, deduplicação e rate limit)    |
 | `REDIS_URL`                 | `redis://127.0.0.1:6379`    | URL do Redis, quando `SESSION_DRIVER=redis`                              |
+| `REDIS_KEY_PREFIX`          | vazio                       | Prefixo de todas as chaves, para vários bots dividirem um Redis          |
 | `RATE_LIMIT_WINDOW_SECONDS` | `10`                        | Janela do rate limit                                                     |
 | `RATE_LIMIT_MAX_MESSAGES`   | `5`                         | Máximo de mensagens por contato na janela                                |
 | `LOG_LEVEL`                 | `info`                      | `error`, `warn`, `info` ou `debug`                                       |
 | `LOG_MESSAGE_BODY`          | `false`                     | Inclui o texto recebido nos logs                                         |
-| `LOG_HASH_SECRET`           | vazio                       | Mantém o hash anônimo do contato estável entre reinícios                 |
+| `LOG_HASH_SECRET`           | vazio (aleatório)           | Mantém o hash anônimo do contato estável entre reinícios e instâncias    |
 | `LEAD_STORE_DRIVER`         | `file`                      | `file` (NDJSON), `memory` ou `postgres`                                  |
 | `LEAD_STORE_PATH`           | `data/leads.ndjson`         | Arquivo de leads do driver `file`                                        |
 | `DATABASE_URL`              | vazio                       | URL do PostgreSQL, quando `LEAD_STORE_DRIVER=postgres`                   |
+| `POSTGRES_PASSWORD`         | `bot`                       | Senha do Postgres do Docker Compose (troque fora do seu computador)      |
 | `HTTP_PORT`                 | `3000`                      | Porta de `/health`, `/ready`, `/metrics`, do webhook, da API e do painel |
+| `HTTP_HOST`                 | `0.0.0.0`                   | Interface do servidor HTTP (`::` para IPv6)                              |
 | `ADMIN_API_TOKEN`           | vazio                       | Liga a API de leitura e o painel em `/admin` (24+ caracteres)            |
 | `METRICS_TOKEN`             | vazio                       | Exige esse token Bearer no `/metrics` (24+ caracteres)                   |
 | `MESSAGING_PROVIDER`        | `wwebjs`                    | `wwebjs` (WhatsApp Web, QR Code) ou `cloud` (Cloud API da Meta)          |
@@ -169,7 +175,7 @@ No PowerShell do Windows, use `Copy-Item .env.example .env`.
 | `AI_MODEL`                  | `claude-opus-5-5`           | Modelo usado pelo `ai_reply`                                             |
 | `AI_TIMEOUT_SECONDS`        | `20`                        | Tempo máximo de cada resposta da IA                                      |
 
-`HEALTH_PORT` continua aceito como nome antigo de `HTTP_PORT`. O [`.env.example`](.env.example) traz todas as variáveis comentadas.
+Sem `LOG_HASH_SECRET`, cada processo sorteia o seu segredo e o hash de um contato muda a cada reinício. `HEALTH_PORT` continua aceito como nome antigo de `HTTP_PORT`. O [`.env.example`](.env.example) traz todas as variáveis comentadas.
 
 ### Rodar no WhatsApp Web
 
@@ -204,11 +210,14 @@ O token gerado no API Setup expira em cerca de 24 horas. Para uso contínuo, cri
 
 Segurança e entrega do webhook:
 
-- `GET /webhook` só responde ao desafio quando `hub.verify_token` confere.
+- `GET /webhook` só responde ao desafio quando `hub.mode` é `subscribe` e o `hub.verify_token` confere.
 - `POST /webhook` confere o `X-Hub-Signature-256` (HMAC-SHA256 do corpo cru com o App Secret) em tempo constante e responde 403 se não bater. Corpos acima de 1 MB recebem 413.
 - O bot responde 200 antes de processar, para a Meta não reenviar o evento. Antes de subir e durante o desligamento, responde 503, e a Meta entrega de novo depois.
+- Só são atendidas as mensagens enviadas ao `CLOUD_API_PHONE_NUMBER_ID` configurado; eventos de outros números do mesmo app são ignorados.
 - Eventos reenviados são descartados pelo id da mensagem. Com `SESSION_DRIVER=redis`, esse registro fica no Redis e vale entre reinícios e entre instâncias.
 - As respostas pela Graph API são repetidas em 429, 5xx, timeout e erro de rede, com backoff exponencial e respeitando o `Retry-After` da Meta (até 30 segundos). Cada tentativa tem timeout de 10 segundos.
+- Textos acima de 4096 caracteres (o limite da Meta) saem em mais de uma mensagem, quebrados em parágrafos ou palavras.
+- Mensagens que a Meta não conseguiu entregar (status `failed`) aparecem no log com o código de erro da Meta, sem telefone nem texto.
 
 ### Docker Compose
 
@@ -217,9 +226,9 @@ cp .env.example .env
 docker compose up --build
 ```
 
-O Compose sobe o bot, o Redis (sessões) e o PostgreSQL (leads), com volumes persistentes. A porta 3000 fica publicada só em `127.0.0.1`; para expor o webhook, o painel ou o `/metrics`, coloque um proxy reverso com TLS na frente. Na primeira execução no WhatsApp Web, escaneie o QR Code exibido no terminal.
+O Compose sobe o bot, o Redis (sessões) e o PostgreSQL (leads), com volumes persistentes e imagens fixadas por digest. A porta 3000 fica publicada só em `127.0.0.1`; para expor o webhook, o painel ou o `/metrics`, coloque um proxy reverso com TLS na frente. O bot roda sem nenhuma capability do Linux, com `no-new-privileges` e limites de memória (1 GB) e de processos. Defina `POSTGRES_PASSWORD` no `.env` antes de subir num servidor; sem ela, a senha é `bot`. Na primeira execução no WhatsApp Web, escaneie o QR Code exibido no terminal.
 
-A cada release, o workflow [`release.yml`](.github/workflows/release.yml) varre a imagem com Trivy e a publica no GitHub Container Registry para `linux/amd64` e `linux/arm64`, com atestado de proveniência do build e SBOM. As tags seguem a versão (`3.0.0`, `3.0`, `3`) mais `latest`. Dentro da imagem, `demo` abre o fluxo da pousada e `simulate`, o fluxo padrão.
+A cada release, o workflow [`release.yml`](.github/workflows/release.yml) roda a CI inteira, monta a imagem para `linux/amd64` e `linux/arm64`, varre as duas com Trivy, testa a demo nas duas e só então publica no GitHub Container Registry, com atestado de proveniência do build e SBOM. As tags seguem a versão (`3.0.0`, `3.0`, `3`) mais `sha-<commit>`, e `latest` só anda em release estável. Dentro da imagem, `demo` abre o fluxo da pousada e `simulate`, o fluxo padrão; o `tini` roda como PID 1 e recolhe os processos do Chromium.
 
 ## Personalizar uma conversa
 
@@ -268,7 +277,18 @@ flowchart TD
     E -->|ai_reply| J[Responde com IA]
 ```
 
-Tipos de node: `menu`, `input`, `message`, `handoff`, `save_lead` e `ai_reply`. Quando todas as opções de um menu têm `label` (até 24 caracteres, sem repetir), a Cloud API mostra o menu como botões (até 3 opções de 20 caracteres) ou como lista (até 10). O toque envia a chave da opção, então digitar `1` continua funcionando, e canais sem botões recebem o texto. Se a Meta recusar a mensagem interativa, o menu sai como texto. Para mudar a resposta a imagens, áudios e outras mídias, use `messages.unsupported`. Validadores de input: `non_empty`, `positive_integer`, `date_br` e `date_after:<campo>`. As mensagens podem usar os campos coletados, como `{{lead.name}}`. Tipos e validadores desconhecidos, campos obrigatórios ausentes e `next` apontando para nodes que não existem são recusados no carregamento.
+Tipos de node: `menu`, `input`, `message`, `handoff`, `save_lead` e `ai_reply`. Nodes `message` e `save_lead` com `next` enviam o texto e já mostram o node seguinte. Quando todas as opções de um menu têm `label` (até 24 caracteres, sem repetir), a Cloud API mostra o menu como botões (até 3 opções de 20 caracteres) ou como lista (até 10). O toque envia a chave da opção, então digitar `1` continua funcionando, e canais sem botões recebem o texto. Se a Meta recusar a mensagem interativa, o menu sai como texto. Para mudar a resposta a imagens, áudios e outras mídias, use `messages.unsupported`. Validadores de input:
+
+| Validador            | Aceita                                              |
+| -------------------- | --------------------------------------------------- |
+| `non_empty`          | Qualquer texto (é o padrão)                         |
+| `positive_integer`   | Inteiro de 1 a 9999                                 |
+| `max:<n>`            | Inteiro de 1 a `n`, como `max:20`                   |
+| `date_br`            | Data real no formato DD/MM/AAAA                     |
+| `future_date_br`     | Data de hoje em diante, pelo calendário de Brasília |
+| `date_after:<campo>` | Data posterior à guardada em outro campo do lead    |
+
+As mensagens podem usar os campos coletados, como `{{lead.name}}`. São recusados no carregamento: tipos e validadores desconhecidos, chaves desconhecidas (um `nxt` no lugar de `next`), campos obrigatórios ausentes, `next` apontando para nodes que não existem, o id `idle` (e `human_handoff` fora de um node `handoff`), campos de lead que o bot já preenche (`id`, `flowId`, `contactId`, `createdAt`) e `handoff.keywords` sem `handoff.node`. Uma cadeia de mais de 10 nodes sem esperar o contato é tratada como laço e interrompida.
 
 A linha [`$schema`](schemas/flow.schema.json) dá ao VS Code e a outros editores autocompletar, documentação dos campos e validação enquanto você escreve. Um teste mantém o schema alinhado ao carregador.
 
@@ -293,11 +313,11 @@ export const commands: Readonly<Record<string, Command>> = {
 };
 ```
 
-O roteador resolve o comando sozinho, sem mudar o `router.ts`.
+O roteador resolve o comando sozinho, sem mudar o `router.ts`. Durante o atendimento humano, comandos não respondem: o bot fica em silêncio até o prazo acabar.
 
 ### Respostas com IA
 
-O node `ai_reply` responde perguntas livres com o Claude, dentro dos limites escritos em `instructions`. Ele fica desligado até `ANTHROPIC_API_KEY` ser definida. Sem a chave, ou se a API falhar, o contato recebe o `fallbackMessage` e o fluxo segue para o `next` (ou volta ao início): uma chave ausente nunca quebra a conversa.
+O node `ai_reply` responde perguntas livres com o Claude, dentro dos limites escritos em `instructions`. Ele fica desligado até `ANTHROPIC_API_KEY` ser definida. Sem a chave, ou se a API falhar, o contato recebe o `fallbackMessage` e o fluxo segue para o `next`; sem `next`, a conversa se encerra e recomeça quando o contato manda uma palavra de gatilho. Uma chave ausente nunca quebra a conversa.
 
 ```json
 "duvidas": {
@@ -308,11 +328,11 @@ O node `ai_reply` responde perguntas livres com o Claude, dentro dos limites esc
 }
 ```
 
-Sem `next`, o node continua respondendo até o contato digitar uma palavra de gatilho; com `next`, responde uma vez e segue. Cada pergunta é uma chamada independente: vão só as instruções do node e a pergunta, nunca o telefone nem o histórico. Por trás do node há uma porta `AiProvider`, então trocar de modelo é escrever outro adaptador. Teste com `npm run simulate -- --flow=examples/pousada-ia/flow.json`.
+Sem `next`, o node continua respondendo até o contato digitar uma palavra de gatilho; com `next`, responde uma vez e segue. Cada pergunta é uma chamada independente: vão só as instruções do node e a pergunta, nunca o telefone nem o histórico. As respostas são curtas (até 800 tokens) e, quando a IA não sabe, ela sugere a palavra de atendimento humano do próprio fluxo, ou nenhuma se o fluxo não tem handoff. Por trás do node há uma porta `AiProvider`, então trocar de modelo é escrever outro adaptador. Teste com `npm run simulate -- --flow=examples/pousada-ia/flow.json`.
 
 ## Atendimento humano e leads
 
-O node `handoff` pausa as respostas automáticas pelo período configurado; a palavra `menu` reativa o bot antes do prazo. O node `save_lead` registra os campos coletados no driver escolhido.
+O node `handoff` pausa as respostas automáticas pelo período configurado; qualquer palavra de gatilho (`triggerWords`) reativa o bot antes do prazo. A sessão do contato dura pelo menos até o fim do atendimento, mesmo que `SESSION_TTL_MINUTES` seja menor. O node `save_lead` registra os campos coletados no driver escolhido.
 
 ### Leads no PostgreSQL
 
@@ -321,7 +341,7 @@ LEAD_STORE_DRIVER=postgres
 DATABASE_URL=postgres://bot:bot@127.0.0.1:5432/bot
 ```
 
-A origem do lead fica em colunas (`id`, `flow_id`, `contact_id`, `created_at`) e os campos coletados pelo fluxo numa coluna `jsonb`, então um fluxo novo não exige mudar o esquema. O esquema está em arquivos SQL numerados em [`migrations/`](migrations): o bot aplica os pendentes ao subir, cada um numa transação e sob um advisory lock. O Docker Compose já sobe o Postgres com esse driver, então `docker compose up` cria a tabela sem passo manual. Os outros drivers são `file` (NDJSON, o padrão) e `memory`.
+A origem do lead fica em colunas (`id`, `flow_id`, `contact_id`, `created_at`) e os campos coletados pelo fluxo numa coluna `jsonb`, então um fluxo novo não exige mudar o esquema. O esquema está em arquivos SQL numerados em [`migrations/`](migrations): o bot aplica os pendentes ao subir, cada um numa transação e sob um advisory lock. O Docker Compose já sobe o Postgres com esse driver, então `docker compose up` cria a tabela sem passo manual. Conexão, consulta e conexões ociosas têm timeout (5 s, 10 s e 30 s), então um banco fora do ar não trava a fila do contato. Os outros drivers são `file` (NDJSON, o padrão, gravado com permissão 0600; linhas corrompidas são puladas e contadas no log) e `memory`. O simulador nunca grava no store real: os leads dele ficam só na memória.
 
 ### Painel e API de leitura
 
@@ -334,7 +354,7 @@ curl -H "Authorization: Bearer $ADMIN_API_TOKEN" "http://localhost:3000/api/lead
 curl -H "Authorization: Bearer $ADMIN_API_TOKEN" http://localhost:3000/api/handoffs
 ```
 
-Sem o token, as rotas respondem `401`; sem `ADMIN_API_TOKEN`, nem existem. O token é comparado em tempo constante, a página roda com CSP restrita por hash e monta os dados com `textContent`. O histórico das conversas não é armazenado, por decisão ([ADR 0004](docs/adr/0004-read-only-panel-without-conversation-history.md)). Fora do localhost, sirva por HTTPS.
+Sem o token, as rotas respondem `401`; sem `ADMIN_API_TOKEN`, nem existem. Contatos que o WhatsApp identifica por `@lid` (sem número visível) aparecem como tal, não como um telefone falso. O token é comparado em tempo constante, a página roda com CSP restrita por hash e monta os dados com `textContent`. O histórico das conversas não é armazenado, por decisão ([ADR 0004](docs/adr/0004-read-only-panel-without-conversation-history.md)). Fora do localhost, sirva por HTTPS.
 
 ## Operação
 
@@ -342,8 +362,9 @@ Sem o token, as rotas respondem `401`; sem `ADMIN_API_TOKEN`, nem existem. O tok
 
 - `GET /health` confirma que o processo está de pé (liveness). É o que o healthcheck da imagem usa, na porta de `HTTP_PORT`.
 - `GET /ready` responde `200` só quando o canal está conectado e, se o bot usa Redis, o Redis responde (readiness). Orquestradores e balanceadores devem usar esse endpoint para mandar tráfego.
-- No WhatsApp Web, depois de uma desconexão, o cliente tenta conectar de novo com espera progressiva até o limite configurado.
-- No desligamento (`SIGTERM`), o bot para de aceitar webhooks, termina as mensagens que já estão na fila (até 8 segundos) e só então fecha o canal, o Redis e o banco.
+- No WhatsApp Web, depois de uma desconexão, o cliente fecha o navegador antigo e conecta de novo com espera progressiva até o limite configurado.
+- Se a porta HTTP não abrir (por exemplo, já em uso), o processo sai com código 1 para o orquestrador reiniciá-lo.
+- No desligamento (`SIGTERM`), o bot para de aceitar webhooks, termina as mensagens já aceitas, inclusive webhooks confirmados que ainda não entraram na fila (até 8 segundos), e só então fecha o canal, o Redis e o banco. Conexões HTTP lentas são cortadas depois de 5 segundos e o desligamento inteiro tem prazo de 15 segundos; se algo falhar ou passar do prazo, o código de saída é 1.
 
 ### Métricas
 
@@ -351,7 +372,7 @@ Sem o token, as rotas respondem `401`; sem `ADMIN_API_TOKEN`, nem existem. O tok
 
 | Métrica                                           | Tipo      | O que mede                                               |
 | ------------------------------------------------- | --------- | -------------------------------------------------------- |
-| `whatsapp_bot_messages_received_total`            | counter   | Mensagens aceitas do canal                               |
+| `whatsapp_bot_messages_received_total`            | counter   | Mensagens recebidas do canal, inclusive as barradas      |
 | `whatsapp_bot_messages_failed_total`              | counter   | Mensagens que falharam e receberam a resposta de erro    |
 | `whatsapp_bot_messages_rate_limited_total`        | counter   | Mensagens barradas pelo rate limit                       |
 | `whatsapp_bot_leads_saved_total{flow}`            | counter   | Leads salvos, por fluxo                                  |
@@ -372,7 +393,7 @@ scrape_configs:
 
 ## Qualidade
 
-O badge de cobertura é publicado pela CI a partir da `main`. Na CI, com Redis e PostgreSQL de verdade, o build falha abaixo de 94% dos statements, 88% dos branches, 92% das funções ou 95% das linhas. Os drivers Redis e PostgreSQL entram na conta; sem `TEST_REDIS_URL` e `TEST_DATABASE_URL`, os testes de integração são pulados e o piso local é menor (a CI se recusa a rodar sem elas).
+O badge de cobertura é publicado pela CI a partir da `main`. Na CI, com Redis e PostgreSQL de verdade, o build falha abaixo de 95% dos statements, 90% dos branches, 94% das funções ou 97% das linhas. Os drivers Redis e PostgreSQL entram na conta; sem `TEST_REDIS_URL` e `TEST_DATABASE_URL`, os testes de integração são pulados e o piso local é menor (a CI se recusa a rodar sem elas).
 
 Cada pull request roda:
 
@@ -380,7 +401,7 @@ Cada pull request roda:
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `quality`  | ESLint (`typescript-eslint` strict, type-aware, sem `any`), Prettier, `tsc --noEmit`, build, Vitest com cobertura e `npm audit` de produção sem nenhum alerta |
 | `docker`   | Build multi-stage, scan da imagem com Trivy, teste do `/health` e do simulador dentro do container e criação do esquema pelo Compose                          |
-| `security` | CodeQL (`security-extended`) e Gitleaks nos pull requests e na `main`, mais uma varredura de todo o histórico toda segunda-feira                              |
+| `security` | CodeQL e Gitleaks nos pull requests e na `main`; toda segunda-feira, `npm audit` de produção e Trivy na imagem publicada                                      |
 
 | Comando                    | O que faz                                       |
 | -------------------------- | ----------------------------------------------- |
@@ -400,7 +421,7 @@ Cada pull request roda:
 - O `whatsapp-web.js` automatiza o WhatsApp Web de forma não oficial e pode quebrar ou ser restringido. Prefira a Cloud API para qualquer coisa além de protótipos, e nunca use nenhum dos dois para spam ou contra os [Termos de Serviço do WhatsApp](https://www.whatsapp.com/legal/terms-of-service).
 - Leads são dados pessoais. Qualquer que seja o driver, defina consentimento, controle de acesso e retenção; o arquivo NDJSON serve só para demonstrações.
 - O texto das mensagens não é registrado por padrão. Ative `LOG_MESSAGE_BODY` só com finalidade e política de retenção definidas.
-- O Redis compartilha o estado da conversa, a deduplicação de webhooks e o rate limit entre reinícios e instâncias, mas a autenticação do WhatsApp Web fica num volume local, então o canal `wwebjs` roda numa instância só.
+- O Redis compartilha o estado da conversa, a deduplicação de webhooks, o rate limit e uma trava por contato entre reinícios e instâncias, mas a autenticação do WhatsApp Web fica num volume local, então o canal `wwebjs` roda numa instância só.
 - O adaptador da Cloud API foi verificado contra os payloads documentados pela Meta, ainda não contra um número de produção.
 - Nos dois canais o bot lê textos (e, na Cloud API, toques em botões e listas) e responde mídia, localização e contatos com um aviso de que só entende texto. Ele não envia mídia. Só responde dentro da janela de 24 horas aberta pelo contato, então não precisa de templates; mensagens ativas (lembretes, campanhas) estão fora do escopo.
 
@@ -408,7 +429,7 @@ Fases entregues, decisões e próximos passos estão no [roadmap](docs/PLANO-DE-
 
 ## Contribuindo
 
-Issues e pull requests são bem-vindos. Comece pelo [CONTRIBUTING.md](CONTRIBUTING.md) e pelas issues marcadas com [`good first issue`](https://github.com/ericnacif/template-bot-whatsapp/labels/good%20first%20issue). Vulnerabilidades devem ser relatadas pelo [SECURITY.md](SECURITY.md).
+Issues e pull requests são bem-vindos. Comece pelo [CONTRIBUTING.md](CONTRIBUTING.md), pelo [código de conduta](CODE_OF_CONDUCT.md) e pelas issues marcadas com [`good first issue`](https://github.com/ericnacif/template-bot-whatsapp/labels/good%20first%20issue). Vulnerabilidades devem ser relatadas pelo [SECURITY.md](SECURITY.md).
 
 ## Licença e autor
 
