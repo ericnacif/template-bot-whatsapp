@@ -55,7 +55,7 @@ The GIF, video and still are drawn from the simulator's real output by [`scripts
 - **Operable.** `/health`, `/ready`, Prometheus `/metrics`, a token-protected panel, a shutdown that finishes in-flight messages, and a multi-arch image without npm that CI scans, boots and probes.
 - **Tested.** Vitest suites over the bot pipeline, both channel adapters, the flow engine, the HTTP layer, the panel page and the AI adapter, plus integration tests against real Redis and PostgreSQL in CI, with coverage thresholds that fail the build.
 
-The project is at version 3.0.0. It is a portfolio project and a technical base for prototypes and controlled automations. The `cloud` channel uses Meta's official API; the `wwebjs` channel uses `whatsapp-web.js`, an unofficial library, suitable only for tests and prototypes. AI is optional and stays off without `ANTHROPIC_API_KEY`.
+The project is at version 4.0.0. It is a portfolio project and a technical base for prototypes and controlled automations. The `cloud` channel uses Meta's official API; the `wwebjs` channel uses `whatsapp-web.js`, an unofficial library, suitable only for tests and prototypes. AI is optional and stays off without `ANTHROPIC_API_KEY`.
 
 ## Architecture
 
@@ -226,7 +226,7 @@ docker compose up --build
 
 Compose runs the bot, Redis (sessions) and PostgreSQL (leads), with persistent volumes and images pinned by digest. Port 3000 is published on `127.0.0.1` only; put a TLS reverse proxy in front to expose the webhook, the panel or `/metrics`. The bot runs with no Linux capabilities, `no-new-privileges` and limits on memory (1 GB) and processes. Set `POSTGRES_PASSWORD` in `.env` before running on a server; without it the password is `bot`. On the first WhatsApp Web run, scan the QR code shown in the terminal.
 
-On every release, the [`release.yml`](.github/workflows/release.yml) workflow runs the full CI, builds the image for `linux/amd64` and `linux/arm64`, scans both with Trivy, runs the demo on both and only then publishes to GitHub Container Registry, with a build provenance attestation and an SBOM. Tags follow the release (`3.0.0`, `3.0`, `3`) plus `sha-<commit>`, and `latest` only moves on a stable release. Inside the image, `demo` opens the guesthouse flow and `simulate` the default one; `tini` runs as PID 1 and reaps Chromium's processes.
+On every release, the [`release.yml`](.github/workflows/release.yml) workflow runs the full CI, builds the image for `linux/amd64` and `linux/arm64`, scans both with Trivy, runs the demo on both and only then publishes to GitHub Container Registry, with a build provenance attestation and an SBOM. Tags follow the release (`4.0.0`, `4.0`, `4`) plus `sha-<commit>`, and `latest` only moves on a stable release. Inside the image, `demo` opens the guesthouse flow and `simulate` the default one; `tini` runs as PID 1 and reaps Chromium's processes.
 
 ## Customize a conversation
 

@@ -55,7 +55,7 @@ O GIF, o vídeo e a imagem são desenhados a partir da saída real do simulador 
 - **Operável.** `/health`, `/ready`, `/metrics` no formato Prometheus, painel protegido por token, desligamento que termina as mensagens em andamento e imagem multi-arquitetura sem npm, que a CI varre, sobe e testa.
 - **Testado.** Suítes Vitest sobre o pipeline do bot, os dois adaptadores de canal, o motor de fluxos, a camada HTTP, a página do painel e o adaptador de IA, mais testes de integração com Redis e PostgreSQL reais na CI, com limites de cobertura que barram o build.
 
-O projeto está na versão 3.0.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial, indicada só para testes e protótipos. A IA é opcional e fica desligada sem `ANTHROPIC_API_KEY`.
+O projeto está na versão 4.0.0. É um projeto de portfólio e uma base técnica para protótipos e automações controladas. O canal `cloud` usa a API oficial da Meta; o canal `wwebjs` usa o `whatsapp-web.js`, uma solução não oficial, indicada só para testes e protótipos. A IA é opcional e fica desligada sem `ANTHROPIC_API_KEY`.
 
 ## Arquitetura
 
@@ -228,7 +228,7 @@ docker compose up --build
 
 O Compose sobe o bot, o Redis (sessões) e o PostgreSQL (leads), com volumes persistentes e imagens fixadas por digest. A porta 3000 fica publicada só em `127.0.0.1`; para expor o webhook, o painel ou o `/metrics`, coloque um proxy reverso com TLS na frente. O bot roda sem nenhuma capability do Linux, com `no-new-privileges` e limites de memória (1 GB) e de processos. Defina `POSTGRES_PASSWORD` no `.env` antes de subir num servidor; sem ela, a senha é `bot`. Na primeira execução no WhatsApp Web, escaneie o QR Code exibido no terminal.
 
-A cada release, o workflow [`release.yml`](.github/workflows/release.yml) roda a CI inteira, monta a imagem para `linux/amd64` e `linux/arm64`, varre as duas com Trivy, testa a demo nas duas e só então publica no GitHub Container Registry, com atestado de proveniência do build e SBOM. As tags seguem a versão (`3.0.0`, `3.0`, `3`) mais `sha-<commit>`, e `latest` só anda em release estável. Dentro da imagem, `demo` abre o fluxo da pousada e `simulate`, o fluxo padrão; o `tini` roda como PID 1 e recolhe os processos do Chromium.
+A cada release, o workflow [`release.yml`](.github/workflows/release.yml) roda a CI inteira, monta a imagem para `linux/amd64` e `linux/arm64`, varre as duas com Trivy, testa a demo nas duas e só então publica no GitHub Container Registry, com atestado de proveniência do build e SBOM. As tags seguem a versão (`4.0.0`, `4.0`, `4`) mais `sha-<commit>`, e `latest` só anda em release estável. Dentro da imagem, `demo` abre o fluxo da pousada e `simulate`, o fluxo padrão; o `tini` roda como PID 1 e recolhe os processos do Chromium.
 
 ## Personalizar uma conversa
 
