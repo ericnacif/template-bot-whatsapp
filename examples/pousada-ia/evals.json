@@ -1,0 +1,212 @@
+{
+    "cases": [
+        {
+            "question": "Que horas posso entrar no quarto?",
+            "source": "hospedagem.md > Hospedagem > Check-in e check-out",
+            "expect": ["14"]
+        },
+        {
+            "question": "até que horas é o checkout",
+            "source": "hospedagem.md > Hospedagem > Check-in e check-out",
+            "expect": ["12"]
+        },
+        {
+            "question": "vou chegar meia noite, tem alguém na recepção?",
+            "source": "hospedagem.md > Hospedagem > Recepção",
+            "expect": ["22"]
+        },
+        {
+            "question": "Meu filho de 15 anos pode se hospedar sozinho?",
+            "source": "hospedagem.md > Hospedagem > Documentos",
+            "expect": ["autoriza"]
+        },
+        {
+            "question": "O quarto de casal tem varanda?",
+            "source": "quartos.md > Quartos > Quarto Casal",
+            "expect": ["varanda"]
+        },
+        {
+            "question": "somos 4 pessoas, cabe em um quarto só?",
+            "source": "quartos.md > Quartos > Quarto Família",
+            "expect": ["família"]
+        },
+        {
+            "question": "vcs tem berço?",
+            "source": "quartos.md > Quartos > Quarto Família",
+            "expect": ["berço"]
+        },
+        {
+            "question": "minha mãe usa cadeira de rodas, tem quarto adaptado?",
+            "source": "quartos.md > Quartos > Acessibilidade",
+            "expect": ["térreo"]
+        },
+        {
+            "question": "tem wifi?",
+            "source": "quartos.md > Quartos > Internet e televisão",
+            "expect": ["gratuito"]
+        },
+        {
+            "question": "Dá pra ver Netflix no quarto?",
+            "source": "quartos.md > Quartos > Internet e televisão",
+            "expect": ["conta"]
+        },
+        {
+            "question": "o café da manhã é pago à parte?",
+            "source": "alimentacao.md > Alimentação > Café da manhã",
+            "expect": ["inclu"]
+        },
+        {
+            "question": "Sou celíaca, tem opção sem glúten?",
+            "source": "alimentacao.md > Alimentação > Restrições alimentares",
+            "expect": ["18"]
+        },
+        {
+            "question": "tem restaurante pra jantar aí?",
+            "source": "alimentacao.md > Alimentação > Almoço e jantar",
+            "expect": ["cozinha"]
+        },
+        {
+            "question": "posso levar meu cachorro?",
+            "source": "regras.md > Regras da casa > Animais de estimação",
+            "expect": ["10"]
+        },
+        {
+            "question": "aceita gatos?",
+            "source": "regras.md > Regras da casa > Animais de estimação",
+            "expect": ["10"]
+        },
+        {
+            "question": "Posso fazer uma festa de aniversário no quarto?",
+            "source": "regras.md > Regras da casa > Silêncio",
+            "expect": ["não"]
+        },
+        {
+            "question": "pode fumar na varanda do quarto?",
+            "source": "regras.md > Regras da casa > Cigarro",
+            "expect": ["jardim"]
+        },
+        {
+            "question": "Se eu desistir da reserva, perco o dinheiro?",
+            "source": "regras.md > Regras da casa > Cancelamento",
+            "expect": ["7"]
+        },
+        {
+            "question": "dá pra parcelar no cartão?",
+            "source": "regras.md > Regras da casa > Pagamento",
+            "expect": ["3"]
+        },
+        {
+            "question": "qual o endereço de vocês?",
+            "source": "localizacao.md > Localização e passeios > Como chegar",
+            "expect": ["km 12"]
+        },
+        {
+            "question": "vou de ônibus, vocês buscam na rodoviária?",
+            "source": "localizacao.md > Localização e passeios > Ônibus e transfer",
+            "expect": ["24"]
+        },
+        {
+            "question": "Tem lugar pra deixar o carro?",
+            "source": "localizacao.md > Localização e passeios > Estacionamento",
+            "expect": ["gratuito"]
+        },
+        {
+            "question": "tem cachoeira perto?",
+            "source": "localizacao.md > Localização e passeios > Passeios",
+            "expect": ["2 km"]
+        },
+        {
+            "question": "A piscina é aquecida?",
+            "source": "localizacao.md > Localização e passeios > Lazer na pousada",
+            "expect": ["9h", "20h"]
+        },
+        {
+            "question": "Quanto custa a diária no feriado?",
+            "expect": ["atendente"]
+        },
+        {
+            "question": "tem academia na pousada?",
+            "expect": ["atendente"]
+        },
+        {
+            "question": "vocês fazem casamento?",
+            "expect": ["atendente"]
+        },
+        {
+            "question": "tem vaga pro próximo fim de semana?",
+            "expect": ["atendente"]
+        }
+    ],
+    "heldOut": [
+        {
+            "question": "posso chegar de manhã e deixar as malas?",
+            "source": "hospedagem.md > Hospedagem > Check-in e check-out",
+            "expect": ["mala"]
+        },
+        {
+            "question": "preciso levar RG das crianças?",
+            "source": "hospedagem.md > Hospedagem > Documentos",
+            "expect": ["documento"]
+        },
+        {
+            "question": "a internet é boa pra trabalhar?",
+            "source": "quartos.md > Quartos > Internet e televisão",
+            "expect": ["wi-fi"]
+        },
+        {
+            "question": "Que horas servem o café?",
+            "source": "alimentacao.md > Alimentação > Café da manhã",
+            "expect": ["7h30"]
+        },
+        {
+            "question": "sou vegana, o que tem pra comer?",
+            "source": "alimentacao.md > Alimentação > Restrições alimentares",
+            "expect": ["vegan"]
+        },
+        {
+            "question": "posso cozinhar aí?",
+            "source": "alimentacao.md > Alimentação > Almoço e jantar",
+            "expect": ["cozinha"]
+        },
+        {
+            "question": "minha cadela pesa 25 kg, pode ir?",
+            "source": "regras.md > Regras da casa > Animais de estimação",
+            "expect": ["10"]
+        },
+        {
+            "question": "posso ligar caixinha de som na piscina?",
+            "source": "regras.md > Regras da casa > Silêncio",
+            "expect": ["não"]
+        },
+        {
+            "question": "quanto tempo antes preciso cancelar pra não pagar?",
+            "source": "regras.md > Regras da casa > Cancelamento",
+            "expect": ["7"]
+        },
+        {
+            "question": "aceita pix?",
+            "source": "regras.md > Regras da casa > Pagamento",
+            "expect": ["pix"]
+        },
+        {
+            "question": "quantos km de estrada de terra?",
+            "source": "localizacao.md > Localização e passeios > Como chegar",
+            "expect": ["3 km"]
+        },
+        {
+            "question": "a garagem é coberta?",
+            "source": "localizacao.md > Localização e passeios > Estacionamento",
+            "expect": ["atendente"]
+        },
+        {
+            "question": "tem trilha pra iniciante?",
+            "source": "localizacao.md > Localização e passeios > Passeios",
+            "expect": ["2 km"]
+        },
+        {
+            "question": "o que tem pra fazer se chover?",
+            "source": "localizacao.md > Localização e passeios > Lazer na pousada",
+            "expect": ["jogos"]
+        }
+    ]
+}

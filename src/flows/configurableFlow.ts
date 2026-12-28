@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
 import type { AiProvider } from '../ai/provider.ts';
 import type { IncomingMessage, Lead, LeadStore, Session, SessionStore } from '../domain/types.ts';
-import { logWarn } from '../middlewares/logger.ts';
+import { PASSAGES_PER_QUESTION } from '../knowledge/index.ts';
+import type { Retriever } from '../knowledge/types.ts';
+import { logDebug, logWarn } from '../middlewares/logger.ts';
 import { errorMessage } from '../utils/errors.ts';
 import { validateInput } from '../utils/inputValidators.ts';
 import { flowMessages, MESSAGES } from '../utils/messages.ts';
@@ -25,6 +27,8 @@ export interface FlowDependencies {
     onLeadSaved?: (lead: Lead) => void;
     /** Provider for `ai_reply` nodes. Without it, those nodes tell the contact and the flow moves on. */
     ai?: AiProvider | undefined;
+    /** Search over the knowledge base of each `ai_reply` node that has one, by node id. */
+    knowledge?: ReadonlyMap<string, Retriever> | undefined;
 }
 
 interface FlowContext {
@@ -36,6 +40,7 @@ interface FlowContext {
     now: () => number;
     onLeadSaved?: ((lead: Lead) => void) | undefined;
     ai?: AiProvider | undefined;
+    knowledge?: ReadonlyMap<string, Retriever> | undefined;
     /** Nodes entered so far while handling this message. */
     depth: number;
 }
@@ -85,13 +90,21 @@ async function answerWithAi(
     question: string,
     context: FlowContext,
 ): Promise<unknown> {
-    const { ai, message, session, sessions } = context;
+    const { ai, knowledge, message, session, sessions } = context;
     if (!ai) return skipAi(node, context);
 
     let answer: string;
     try {
+        const passages = await knowledge
+            ?.get(session.step)
+            ?.search(question, PASSAGES_PER_QUESTION);
+        if (passages) {
+            // Sources only: the question is what the contact wrote and stays out of the logs.
+            logDebug('knowledge_searched', { sources: passages.map(({ source }) => source) });
+        }
         answer = await ai.reply({
             instructions: node.instructions,
+            passages,
             question,
             // Only suggested when typing it really leads to a person.
             handoffKeywords: context.flow.handoff?.node ? context.flow.handoff.keywords : [],
@@ -188,7 +201,7 @@ export async function enterNode(nodeId: string, context: FlowContext): Promise<u
  */
 export async function configurableFlow(
     message: IncomingMessage,
-    { flow, sessions, leads, now = () => Date.now(), onLeadSaved, ai }: FlowDependencies,
+    { flow, sessions, leads, now = () => Date.now(), onLeadSaved, ai, knowledge }: FlowDependencies,
 ): Promise<unknown> {
     // NUL and unpaired surrogates mean nothing to a person, and jsonb refuses them.
     const body = message.body.replaceAll('\u0000', '').toWellFormed().trim();
@@ -203,6 +216,7 @@ export async function configurableFlow(
         now,
         onLeadSaved,
         ai,
+        knowledge,
         depth: 0,
     };
     const defaults = flowMessages(flow.triggerWords?.[0]);

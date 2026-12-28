@@ -219,6 +219,23 @@ describe('ClaudeAiProvider', () => {
         expect(JSON.stringify(bodies[0]?.system)).not.toContain('atendente');
     });
 
+    it('sends the passages with their sources, or says that none was found', async () => {
+        const { ai, bodies } = provider(() => message([{ type: 'text', text: 'ok' }]));
+        const request = { instructions: INSTRUCTIONS, question: 'Aceitam pets?' };
+
+        await ai.reply({
+            ...request,
+            passages: [{ source: 'regras.md > Pets', text: 'Até 10 kg.' }],
+        });
+        await ai.reply({ ...request, passages: [] });
+        await ai.reply(request);
+
+        const systems = bodies.map(({ system }) => system as { text: string }[]);
+        expect(systems[0]?.[2]?.text).toContain('[regras.md > Pets]\nAté 10 kg.');
+        expect(systems[1]?.[2]?.text).toContain('não encontrou nenhum trecho');
+        expect(systems[2]).toHaveLength(2);
+    });
+
     it("suggests the flow's own handoff keyword", async () => {
         const { ai, bodies } = provider(() => message([{ type: 'text', text: 'ok' }]));
 

@@ -267,6 +267,11 @@
                                 "minLength": 1,
                                 "description": "Context and limits given to the model."
                             },
+                            "knowledge": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "description": "Markdown file or folder, relative to this file, searched for passages that answer each question."
+                            },
                             "next": {
                                 "$ref": "#/$defs/nodeId"
                             },

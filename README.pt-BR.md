@@ -100,13 +100,14 @@ src/
     database/       Executor das migrações SQL
     http/           /health, /ready, autenticação por token, API de leitura e painel
     ai/             Porta AiProvider e adaptador Claude
+    knowledge/      Porta Retriever, divisão do Markdown, busca BM25 e sua avaliação
     observability/  Métricas Prometheus
     middlewares/    Log estruturado e rate limit
     utils/          Sessões, conexão Redis, filas, trava por contato, leads, validadores e templates
 config/flows/       Fluxo padrão em JSON
 schemas/            JSON Schema dos fluxos
-examples/           Pousada (demo) e pousada-ia (dúvidas com ai_reply)
-scripts/            Simulador de terminal e geração dos assets da demo
+examples/           Pousada (demo) e pousada-ia (dúvidas com ai_reply e base de conhecimento)
+scripts/            Simulador de terminal, avaliação da busca e geração dos assets da demo
 tests/              Suítes Vitest e fixtures
 migrations/         Esquema SQL versionado
 docker/             Comandos demo e simulate da imagem
@@ -330,7 +331,27 @@ O node `ai_reply` responde perguntas livres com o Claude, dentro dos limites esc
 }
 ```
 
-Sem `next`, o node continua respondendo até o contato digitar uma palavra de gatilho; com `next`, responde uma vez e segue. Cada pergunta é uma chamada independente: vão só as instruções do node e a pergunta, nunca o telefone nem o histórico. As respostas são curtas (até 800 tokens) e, quando a IA não sabe, ela sugere a palavra de atendimento humano do próprio fluxo, ou nenhuma se o fluxo não tem handoff. Por trás do node há uma porta `AiProvider`, então trocar de modelo é escrever outro adaptador. Teste com `npm run simulate -- --flow=examples/pousada-ia/flow.json`.
+Sem `next`, o node continua respondendo até o contato digitar uma palavra de gatilho; com `next`, responde uma vez e segue. Cada pergunta é uma chamada independente: vão só as instruções do node, os trechos encontrados para a pergunta e a própria pergunta, nunca o telefone nem o histórico. As respostas são curtas (até 800 tokens) e, quando a IA não sabe, ela sugere a palavra de atendimento humano do próprio fluxo, ou nenhuma se o fluxo não tem handoff. Por trás do node há uma porta `AiProvider`, então trocar de modelo é escrever outro adaptador. Teste com `npm run simulate -- --flow=examples/pousada-ia/flow.json`.
+
+#### Respostas a partir de uma base de conhecimento (RAG)
+
+`knowledge` aponta para um arquivo ou pasta de Markdown, relativo ao arquivo do fluxo. Assim os fatos ficam em documentos que qualquer pessoa edita, e não dentro do prompt:
+
+```json
+"instructions": "Você é a recepção da Pousada Serra Verde. Para preços, peça que o cliente fale com um atendente.",
+"knowledge": "knowledge"
+```
+
+Ao iniciar, o bot divide cada documento em seções pelos títulos e as indexa em memória. A cada pergunta, envia ao modelo as 3 melhores seções; quando nenhuma combina, avisa o modelo, que sugere um atendente. Pasta ausente ou vazia impede o bot de subir. A busca é BM25 sobre texto em português (ignora acentos, plurais e hífens), sem chave de API nem serviço extra, atrás de uma porta `Retriever`. Ela não conhece sinônimos: escreva os documentos com as palavras que o cliente usa.
+
+`npm run eval` mede se a seção certa chega ao modelo, com as perguntas de [`evals.json`](examples/pousada-ia/evals.json):
+
+| Perguntas                                      | Seção certa em 1º | Entre as 3 enviadas |
+| ---------------------------------------------- | ----------------- | ------------------- |
+| 24 usadas para melhorar os textos (`cases`)    | 87,5%             | 95,8%               |
+| 14 nunca usadas para melhorar nada (`heldOut`) | 78,6%             | 78,6%               |
+
+A segunda linha é a que se deve esperar de perguntas reais; os erros são sinônimos ("garagem" no lugar de "estacionamento"). `npm run eval -- --answers` também pergunta ao modelo e confere se cada resposta traz os fatos esperados; precisa de `ANTHROPIC_API_KEY` e é cobrado. O [ADR 0005](docs/adr/0005-bm25-search-for-the-knowledge-base.md) explica a escolha e quando migrar para embeddings.
 
 ## Atendimento humano e leads
 
