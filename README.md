@@ -100,13 +100,14 @@ src/
     database/       SQL migration runner
     http/           /health, /ready, bearer-token auth, the admin API and panel
     ai/             AiProvider port and the Claude adapter
+    knowledge/      Retriever port, Markdown splitting, BM25 search and its evaluation
     observability/  Prometheus metrics
     middlewares/    Structured logging and rate limiting
     utils/          Sessions, the Redis connection, queues, contact lock, leads, validators and templates
 config/flows/       Default JSON conversation
 schemas/            JSON Schema for flows
-examples/           Guesthouse demo (pousada) and AI FAQ (pousada-ia)
-scripts/            Terminal simulator and demo asset generation
+examples/           Guesthouse demo (pousada) and AI FAQ with a knowledge base (pousada-ia)
+scripts/            Terminal simulator, search evaluation and demo asset generation
 tests/              Vitest suites and fixtures
 migrations/         Versioned SQL schema
 docker/             demo and simulate commands of the image
@@ -328,7 +329,27 @@ The `ai_reply` node answers free-form questions with Claude, within the limits w
 }
 ```
 
-Without `next`, the node keeps answering until the contact types a trigger word; with `next`, it answers once and moves on. Each question is an independent call: only the node's instructions and the question are sent, never the phone number or the history. Answers are short (up to 800 tokens) and, when the model does not know, it suggests the flow's own handoff keyword, or none if the flow has no handoff. Behind the node sits an `AiProvider` port, so switching models means writing another adapter. Try it with `npm run simulate -- --flow=examples/pousada-ia/flow.json`.
+Without `next`, the node keeps answering until the contact types a trigger word; with `next`, it answers once and moves on. Each question is an independent call: only the node's instructions, the passages found for the question and the question itself are sent, never the phone number or the history. Answers are short (up to 800 tokens) and, when the model does not know, it suggests the flow's own handoff keyword, or none if the flow has no handoff. Behind the node sits an `AiProvider` port, so switching models means writing another adapter. Try it with `npm run simulate -- --flow=examples/pousada-ia/flow.json`.
+
+#### Answers from a knowledge base (RAG)
+
+`knowledge` points to a Markdown file or folder, relative to the flow file, so the facts live in documents anyone can edit instead of inside the prompt:
+
+```json
+"instructions": "You are the front desk of Pousada Serra Verde. For prices, ask the guest to talk to a person.",
+"knowledge": "knowledge"
+```
+
+On startup the bot splits each document into sections by heading and indexes them in memory. For each question it sends the model the 3 best sections; when none matches, it tells the model so, and the model suggests a person. A missing or empty folder stops the bot on startup. The search is BM25 over Portuguese text (accents, plurals and hyphens are ignored), with no API key or extra service, behind a `Retriever` port. It does not know synonyms: write the documents with the words customers use.
+
+`npm run eval` measures whether the right section reaches the model, with the questions in [`evals.json`](examples/pousada-ia/evals.json):
+
+| Questions                                     | Right section first | In the 3 sent |
+| --------------------------------------------- | ------------------- | ------------- |
+| 24 used to improve the texts (`cases`)        | 87.5%               | 95.8%         |
+| 14 never used to improve anything (`heldOut`) | 78.6%               | 78.6%         |
+
+The second line is the one to expect from real questions; its misses are synonyms ("garagem" for "estacionamento"). `npm run eval -- --answers` also asks the model and checks each answer for the expected facts; it needs `ANTHROPIC_API_KEY` and is billed. [ADR 0005](docs/adr/0005-bm25-search-for-the-knowledge-base.md) explains the choice and when to move to embeddings.
 
 ## Human handoff and leads
 

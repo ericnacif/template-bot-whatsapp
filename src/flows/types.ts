@@ -58,6 +58,11 @@ export interface AiReplyNode extends BaseNode {
     type: 'ai_reply';
     /** Context and limits given to the model (e.g. business details, tone, what not to answer). */
     instructions: string;
+    /**
+     * Markdown file or folder the answers come from. In the JSON it is relative to the flow
+     * file; `loadFlow` resolves it. Each question goes to the model with the best passages.
+     */
+    knowledge?: string;
     next?: string;
     /** Sent when AI is off or fails; the flow moves to `next` or back to `idle`. */
     fallbackMessage?: string;

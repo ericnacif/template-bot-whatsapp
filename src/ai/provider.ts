@@ -1,3 +1,5 @@
+import type { Passage } from '../knowledge/types.ts';
+
 /**
  * AI port: what the flow's `ai_reply` step needs from a language model.
  *
@@ -6,6 +8,11 @@
 export interface AiReplyRequest {
     /** Node instructions: who the bot is, what it may answer and in which tone. */
     instructions: string;
+    /**
+     * Passages of the knowledge base found for the question. Empty means nothing matched;
+     * `undefined`, that the node has no knowledge base.
+     */
+    passages?: readonly Passage[] | undefined;
     /** Text sent by the contact. */
     question: string;
     /** Words that take the contact to a person, so the model can suggest the right one. */

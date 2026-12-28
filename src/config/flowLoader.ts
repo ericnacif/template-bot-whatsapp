@@ -34,7 +34,7 @@ const NODE_KEYS: Record<NodeType, readonly string[]> = {
     input: ['type', 'message', 'field', 'next', 'validator', 'invalidMessage'],
     message: ['type', 'message', 'next'],
     save_lead: ['type', 'message', 'next'],
-    ai_reply: ['type', 'message', 'instructions', 'next', 'fallbackMessage'],
+    ai_reply: ['type', 'message', 'instructions', 'knowledge', 'next', 'fallbackMessage'],
     handoff: ['type', 'message', 'durationMinutes'],
 };
 
@@ -212,6 +212,7 @@ function parseNode(nodeId: string, raw: unknown, nodeIds: Set<string>): FlowNode
                 type: 'ai_reply',
                 message,
                 instructions: raw.instructions,
+                knowledge: optionalString(owner, 'knowledge', raw.knowledge),
                 next: optionalNext(nodeId, raw.next, nodeIds),
                 fallbackMessage: optionalString(owner, 'fallbackMessage', raw.fallbackMessage),
             };
@@ -391,5 +392,11 @@ export function loadFlow(filePath: string): Flow {
             cause: error,
         });
     }
-    return validateFlow(parsed);
+    const flow = validateFlow(parsed);
+    for (const node of Object.values(flow.nodes)) {
+        if (node.type === 'ai_reply' && node.knowledge !== undefined) {
+            node.knowledge = path.resolve(path.dirname(resolvedPath), node.knowledge);
+        }
+    }
+    return flow;
 }

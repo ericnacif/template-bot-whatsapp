@@ -43,12 +43,13 @@ O que já foi entregue, as decisões por trás de cada etapa e o que vem depois.
 
 ## Próximos passos
 
-| Item                                | Situação                                                                                                      |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Teste com o número de teste da Meta | O adaptador segue os contratos documentados e é testado de ponta a ponta contra eles; falta rodar com a Meta. |
-| Envio de mídia pela Cloud API       | Hoje o bot recebe mídia e responde com texto.                                                                 |
-| Mensagens ativas com templates      | Lembretes e campanhas fora da janela de 24 horas exigem templates aprovados pela Meta.                        |
-| Dependency review nos PRs           | Depende de ativar o dependency graph nas configurações do repositório.                                        |
+| Item                                | Situação                                                                                                               |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Teste com o número de teste da Meta | O adaptador segue os contratos documentados e é testado de ponta a ponta contra eles; falta rodar com a Meta.          |
+| Envio de mídia pela Cloud API       | Hoje o bot recebe mídia e responde com texto.                                                                          |
+| Busca por embeddings                | A busca BM25 da base de conhecimento não entende sinônimos: 78,6% nas perguntas reservadas (`npm run eval`, ADR 0005). |
+| Mensagens ativas com templates      | Lembretes e campanhas fora da janela de 24 horas exigem templates aprovados pela Meta.                                 |
+| Dependency review nos PRs           | Depende de ativar o dependency graph nas configurações do repositório.                                                 |
 
 ## Fora do escopo
 

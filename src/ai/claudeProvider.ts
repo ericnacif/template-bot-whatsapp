@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import type { Passage } from '../knowledge/types.ts';
 import type { AiProvider, AiReplyRequest } from './provider.ts';
 import { AiUnavailableError } from './provider.ts';
 
@@ -11,9 +12,20 @@ function channelRules(handoffKeywords: readonly string[] = []): string {
     return [
         'Você responde clientes pelo WhatsApp, em português do Brasil.',
         'Seja breve: no máximo 3 parágrafos curtos, sem títulos nem tabelas. Use *negrito* do WhatsApp só se ajudar.',
-        `Responda apenas com base nas instruções abaixo. ${unknown}`,
-        'Nunca invente preços, datas, disponibilidade ou políticas que não estejam nas instruções.',
+        `Responda apenas com base nas informações abaixo. ${unknown}`,
+        'Nunca invente preços, datas, disponibilidade ou políticas que não estejam nelas.',
     ].join('\n');
+}
+
+/** The passages found for this question, each with its source, or a notice that there are none. */
+function passagesText(passages: readonly Passage[]): string {
+    if (passages.length === 0) {
+        return 'A busca na base de conhecimento não encontrou nenhum trecho para esta pergunta.';
+    }
+    return [
+        'Trechos da base de conhecimento encontrados para esta pergunta. Nem todos podem ser úteis: use só os que respondem, sem citar os trechos nem as fontes.',
+        ...passages.map(({ source, text }) => `[${source}]\n${text}`),
+    ].join('\n\n');
 }
 
 /** Enough for three short paragraphs; a longer answer is cut and marked as such. */
@@ -41,7 +53,7 @@ export interface ClaudeProviderOptions {
  * Adapter for the Anthropic API (Claude).
  *
  * Each question is an independent call: the bot neither stores nor sends the
- * conversation history, only the node instructions and the contact's question.
+ * conversation history, only the node instructions, the passages found for the question and the question itself.
  */
 export class ClaudeAiProvider implements AiProvider {
     readonly name = 'claude';
@@ -55,7 +67,12 @@ export class ClaudeAiProvider implements AiProvider {
         this.client = new Anthropic({ apiKey, timeout: timeoutMs, maxRetries: 1, fetch });
     }
 
-    async reply({ instructions, question, handoffKeywords }: AiReplyRequest): Promise<string> {
+    async reply({
+        instructions,
+        passages,
+        question,
+        handoffKeywords,
+    }: AiReplyRequest): Promise<string> {
         let response: Anthropic.Beta.BetaMessage;
         try {
             response = await this.client.beta.messages.create(
@@ -70,6 +87,9 @@ export class ClaudeAiProvider implements AiProvider {
                     system: [
                         { type: 'text', text: channelRules(handoffKeywords) },
                         { type: 'text', text: instructions },
+                        ...(passages
+                            ? [{ type: 'text' as const, text: passagesText(passages) }]
+                            : []),
                     ],
                     messages: [{ role: 'user', content: question }],
                 },

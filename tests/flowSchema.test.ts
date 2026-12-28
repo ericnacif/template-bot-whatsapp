@@ -40,6 +40,12 @@ describe('flow JSON Schema', () => {
                 },
             },
             { ...base, nodes: { a: { type: 'ai_reply', message: 'm' } } },
+            {
+                ...base,
+                nodes: {
+                    a: { type: 'ai_reply', message: 'm', instructions: 'i', knowledge: ' ' },
+                },
+            },
             { ...base, nodes: { a: { type: 'handoff', message: 'm', durationMinutes: 0 } } },
             { ...base, nodes: { a: { type: 'unknown', message: 'm' } } },
             { ...base, nodes: { a: { type: 'message' } } },

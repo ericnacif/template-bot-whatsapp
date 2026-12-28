@@ -10,6 +10,7 @@
         "dev": "node --watch src/index.ts",
         "simulate": "node scripts/simulate.ts",
         "simulate:pousada": "node scripts/simulate.ts --flow=examples/pousada/flow.json",
+        "eval": "node scripts/eval.ts",
         "typecheck": "tsc",
         "test": "vitest run",
         "test:coverage": "vitest run --coverage",

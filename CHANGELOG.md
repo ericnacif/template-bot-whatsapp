@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format foll
 
 Versions without a link were built in sequence and published together with the next tagged release, so they have no tag of their own.
 
+## [Unreleased]
+
+### Added
+
+- `knowledge` on `ai_reply` nodes: answers come from a Markdown file or folder. Each question goes to the model with the 3 best sections, found with an in-memory BM25 search for Portuguese behind a `Retriever` port (ADR 0005).
+- `npm run eval` measures the search with questions that have a known answer, and `--answers` also checks the model's answers. The test suite fails if the search gets worse.
+
+### Changed
+
+- The `pousada-ia` example keeps its facts in `knowledge/` instead of the prompt.
+
 ## [4.0.0] - 2026-12-22
 
 ### Changed
